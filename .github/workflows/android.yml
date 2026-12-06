@@ -1,12 +1,18 @@
+name: Android Release
+
 on:
+  workflow_dispatch:
   push:
-    branches: master
     tags: '*'
+
+permissions:
+  contents: read
 
 jobs:
   release_build:
      runs-on: ubuntu-latest
-     if: startsWith(github.ref, 'refs/tags/')
+     permissions:
+       contents: write
  
      steps:
        - uses: actions/checkout@v6
@@ -33,8 +39,8 @@ jobs:
            SIGNING_KEY_STORE_PATH: keystore.jks
  
          run: |
-           echo "$ENCODED_STRING" > keystore-b64.txt
-           base64 -d keystore-b64.txt > app/$SIGNING_KEY_STORE_PATH
+           umask 077
+           printf '%s' "$ENCODED_STRING" | base64 --decode > "app/$SIGNING_KEY_STORE_PATH"
            
        #2
        - name: Build Release apk
@@ -43,12 +49,18 @@ jobs:
            SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
            SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
            SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-         run: ./gradlew assembleRelease
+         run: ./gradlew :app:assembleRelease --no-daemon
  
+       - name: Verify APK signature
+         run: |
+           apksigner_path=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+           "$apksigner_path" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+           sha256sum app/build/outputs/apk/release/app-release.apk
+
        #3
        - name: Rename apk
          run: |
-           mv -v app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/`basename ${GITHUB_REPOSITORY}`_${GITHUB_REF_NAME}.apk
+           mv app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/hackerskeyboard_${GITHUB_RUN_NUMBER}.apk"
        #4
        - name: Upload Release Build to Artifacts
          uses: actions/upload-artifact@v6
@@ -57,6 +69,7 @@ jobs:
            path: app/build/outputs/apk/release/
        #5
        - name: Create Github Release
+         if: startsWith(github.ref, 'refs/tags/')
          uses: softprops/action-gh-release@v3
          with:
            generate_release_notes: false
