@@ -16,11 +16,11 @@
 
 package org.pocketworkstation.pckeyboard;
 
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.channels.Channels;
 import java.util.Arrays;
 
 import android.content.Context;
@@ -43,6 +43,7 @@ public class BinaryDictionary extends Dictionary {
     private static final int MAX_ALTERNATIVES = 16;
     private static final int MAX_WORDS = 18;
     private static final int MAX_BIGRAMS = 60;
+    private static final int MAX_DICTIONARY_SIZE = 4 * 1024 * 1024;
 
     private static final int TYPED_LETTER_MULTIPLIER = 2;
     private static final boolean ENABLE_MISSED_CHARACTERS = true;
@@ -98,17 +99,17 @@ public class BinaryDictionary extends Dictionary {
      * @param byteBuffer a ByteBuffer containing the binary dictionary
      */
     public BinaryDictionary(Context context, ByteBuffer byteBuffer, int dicTypeId) {
-        if (byteBuffer != null) {
-            if (byteBuffer.isDirect()) {
-                mNativeDictDirectBuffer = byteBuffer;
-            } else {
-                mNativeDictDirectBuffer = ByteBuffer.allocateDirect(byteBuffer.capacity());
-                byteBuffer.rewind();
-                mNativeDictDirectBuffer.put(byteBuffer);
+        if (byteBuffer != null && byteBuffer.capacity() > 0
+                && byteBuffer.capacity() <= MAX_DICTIONARY_SIZE) {
+            try {
+                ByteBuffer source = byteBuffer.duplicate();
+                source.clear();
+                ByteBuffer buffer = ByteBuffer.allocateDirect(source.capacity());
+                buffer.put(source);
+                openDictionary(buffer);
+            } catch (OutOfMemoryError | UnsatisfiedLinkError | RuntimeException e) {
+                Log.w(TAG, "Failed to load binary dictionary", e);
             }
-            mDictLength = byteBuffer.capacity();
-            mNativeDict = openNative(mNativeDictDirectBuffer,
-                    TYPED_LETTER_MULTIPLIER, FULL_WORD_FREQ_MULTIPLIER, mDictLength);
         }
         mDicTypeId = dicTypeId;
     }
@@ -124,60 +125,80 @@ public class BinaryDictionary extends Dictionary {
             int[] inputCodes, int inputCodesLength, char[] outputChars, int[] frequencies,
             int maxWordLength, int maxBigrams, int maxAlternatives);
 
-    private final void loadDictionary(InputStream[] is) {
-        try {
-            // merging separated dictionary into one if dictionary is separated
-            int total = 0;
+    private void openDictionary(ByteBuffer buffer) {
+        int size = buffer.position();
+        if (size <= 0 || size > MAX_DICTIONARY_SIZE) return;
+        long dictionary = openNative(buffer, TYPED_LETTER_MULTIPLIER,
+                FULL_WORD_FREQ_MULTIPLIER, size);
+        if (dictionary != 0) {
+            mNativeDictDirectBuffer = buffer;
+            mNativeDict = dictionary;
+            mDictLength = size;
+        }
+    }
 
-            for (int i = 0; i < is.length; i++) {
-                total += is[i].available();
-            }
-
-            mNativeDictDirectBuffer =
-                ByteBuffer.allocateDirect(total).order(ByteOrder.nativeOrder());
-            int got = 0;
-            for (int i = 0; i < is.length; i++) {
-                got += Channels.newChannel(is[i]).read(mNativeDictDirectBuffer);
-            }
-            if (got != total) {
-                Log.e(TAG, "Read " + got + " bytes, expected " + total);
-            } else {
-                mNativeDict = openNative(mNativeDictDirectBuffer,
-                        TYPED_LETTER_MULTIPLIER, FULL_WORD_FREQ_MULTIPLIER, total);
-                mDictLength = total;
-            }
-            if (mDictLength > 10000) Log.i("PCKeyboard", "Loaded dictionary, len=" + mDictLength);
-        } catch (IOException e) {
-            Log.w(TAG, "No available memory for binary dictionary");
-        } catch (UnsatisfiedLinkError e) {
-            Log.w(TAG, "Failed to load native dictionary", e);
-        } finally {
+    private static void closeStreams(InputStream[] streams) {
+        for (InputStream stream : streams) {
+            if (stream == null) continue;
             try {
-                if (is != null) {
-                    for (int i = 0; i < is.length; i++) {
-                        is[i].close();
-                    }
-                }
-            } catch (IOException e) {
-                Log.w(TAG, "Failed to close input stream");
+                stream.close();
+            } catch (IOException | RuntimeException e) {
+                Log.w(TAG, "Failed to close input stream", e);
             }
+        }
+    }
+
+    private final void loadDictionary(InputStream[] streams) {
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] chunk = new byte[8192];
+            int total = 0;
+            for (InputStream stream : streams) {
+                if (stream == null) throw new IOException("Missing dictionary stream");
+                int count;
+                while ((count = stream.read(chunk)) != -1) {
+                    if (count == 0) throw new IOException("Dictionary stream made no progress");
+                    if (count < 0 || count > chunk.length
+                            || count > MAX_DICTIONARY_SIZE - total) {
+                        throw new IOException("Dictionary exceeds size limit");
+                    }
+                    bytes.write(chunk, 0, count);
+                    total += count;
+                }
+            }
+            if (total == 0) return;
+            ByteBuffer buffer = ByteBuffer.allocateDirect(total).order(ByteOrder.nativeOrder());
+            buffer.put(bytes.toByteArray());
+            openDictionary(buffer);
+        } catch (IOException | RuntimeException | OutOfMemoryError | UnsatisfiedLinkError e) {
+            Log.w(TAG, "Failed to load binary dictionary", e);
+        } finally {
+            closeStreams(streams);
         }
     }
     
     private final void loadDictionary(Context context, int[] resId) {
-        InputStream[] is = null;
-        is = new InputStream[resId.length];
-        for (int i = 0; i < resId.length; i++) {
-            is[i] = context.getResources().openRawResource(resId[i]);
+        InputStream[] streams = new InputStream[resId.length];
+        try {
+            for (int i = 0; i < resId.length; i++) {
+                streams[i] = context.getResources().openRawResource(resId[i]);
+            }
+        } catch (RuntimeException | OutOfMemoryError e) {
+            closeStreams(streams);
+            Log.w(TAG, "Failed to open dictionary resources", e);
+            return;
         }
-        loadDictionary(is);
+        loadDictionary(streams);
     }
 
 
     @Override
-    public void getBigrams(final WordComposer codes, final CharSequence previousWord,
+    public synchronized void getBigrams(final WordComposer codes, final CharSequence previousWord,
             final WordCallback callback, int[] nextLettersFrequencies) {
 
+        if (mNativeDict == 0 || previousWord == null || previousWord.length() == 0
+                || previousWord.length() >= MAX_WORD_LENGTH || codes.size() <= 0
+                || codes.size() >= MAX_WORD_LENGTH) return;
         char[] chars = previousWord.toString().toCharArray();
         Arrays.fill(mOutputChars_bigrams, (char) 0);
         Arrays.fill(mFrequencies_bigrams, 0);
@@ -196,7 +217,7 @@ public class BinaryDictionary extends Dictionary {
             if (mFrequencies_bigrams[j] < 1) break;
             int start = j * MAX_WORD_LENGTH;
             int len = 0;
-            while (mOutputChars_bigrams[start + len] != 0) {
+            while (len < MAX_WORD_LENGTH && mOutputChars_bigrams[start + len] != 0) {
                 len++;
             }
             if (len > 0) {
@@ -207,11 +228,11 @@ public class BinaryDictionary extends Dictionary {
     }
 
     @Override
-    public void getWords(final WordComposer codes, final WordCallback callback,
+    public synchronized void getWords(final WordComposer codes, final WordCallback callback,
             int[] nextLettersFrequencies) {
         final int codesSize = codes.size();
         // Won't deal with really long words.
-        if (codesSize > MAX_WORD_LENGTH - 1) return;
+        if (codesSize <= 0 || codesSize > MAX_WORD_LENGTH - 1) return;
 
         Arrays.fill(mInputCodes, -1);
         for (int i = 0; i < codesSize; i++) {
@@ -250,7 +271,7 @@ public class BinaryDictionary extends Dictionary {
             if (mFrequencies[j] < 1) break;
             int start = j * MAX_WORD_LENGTH;
             int len = 0;
-            while (mOutputChars[start + len] != 0) {
+            while (len < MAX_WORD_LENGTH && mOutputChars[start + len] != 0) {
                 len++;
             }
             if (len > 0) {
@@ -261,13 +282,14 @@ public class BinaryDictionary extends Dictionary {
     }
 
     @Override
-    public boolean isValidWord(CharSequence word) {
-        if (word == null || mNativeDict == 0) return false;
+    public synchronized boolean isValidWord(CharSequence word) {
+        if (word == null || word.length() == 0 || word.length() >= 128
+                || mNativeDict == 0) return false;
         char[] chars = word.toString().toCharArray();
         return isValidWordNative(mNativeDict, chars, chars.length);
     }
 
-    public int getSize() {
+    public synchronized int getSize() {
         return mDictLength; // This value is initialized on the call to openNative()
     }
 
@@ -277,6 +299,8 @@ public class BinaryDictionary extends Dictionary {
             closeNative(mNativeDict);
             mNativeDict = 0;
         }
+        mDictLength = 0;
+        mNativeDictDirectBuffer = null;
     }
 
     @Override

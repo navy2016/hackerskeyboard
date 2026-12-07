@@ -177,7 +177,7 @@ public class LatinIMESettings extends PreferenceActivity
                 }
                 //version += " [" + Integer.toHexString(out) + "]";
             }
-            version += isOfficial ? " official" : " custom";
+            version += " " + getString(isOfficial ? R.string.version_official : R.string.version_custom);
         } catch (PackageManager.NameNotFoundException e) {
             Log.e(TAG, "Could not find version info.");
         }
@@ -293,7 +293,7 @@ public class LatinIMESettings extends PreferenceActivity
                 res.getStringArray(R.array.settings_key_modes)
                 [mSettingsKeyPreference.findIndexOfValue(mSettingsKeyPreference.getValue())]);
 
-        mInputConnectionInfo.setSummary(String.format("%s type=%s",
+        mInputConnectionInfo.setSummary(getString(R.string.input_connection_summary,
                 LatinIME.sKeyboardSettings.editorPackageName,
                 inputTypeDesc(LatinIME.sKeyboardSettings.editorInputType)
                 ));

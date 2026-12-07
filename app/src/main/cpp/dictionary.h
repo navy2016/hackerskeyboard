@@ -17,6 +17,8 @@
 #ifndef LATINIME_DICTIONARY_H
 #define LATINIME_DICTIONARY_H
 
+#include <vector>
+
 namespace latinime {
 
 // 22-bit address = ~4MB dictionary size limit, which on average would be about 200k-300k words
@@ -43,25 +45,34 @@ public:
             unsigned short *outWords, int *frequencies, int maxWordLength, int maxBigrams,
             int maxAlternatives);
     bool isValidWord(unsigned short *word, int length);
+    bool isValid() const { return mValid; }
+    enum { MAX_WORD_LENGTH = 128, MAX_DICTIONARY_SIZE = ADDRESS_MASK + 1 };
     void setAsset(void *asset) { mAsset = asset; }
     void *getAsset() { return mAsset; }
     ~Dictionary();
 
 private:
 
-    void getVersionNumber();
+    struct Node {
+        unsigned short character;
+        bool terminal;
+        int child;
+        int frequency;
+        int bigram;
+        int end;
+    };
+    struct NodeIndex {
+        int address;
+        int parent;
+        bool terminal;
+        bool operator<(const NodeIndex &other) const { return address < other.address; }
+    };
+    bool contains(int pos, int length) const;
+    bool decodeNode(int pos, Node *node) const;
+    bool validateStructure();
+    const NodeIndex *findNode(int address) const;
     bool checkIfDictVersionIsLatest();
-    int getAddress(int *pos);
-    int getBigramAddress(int *pos, bool advance);
-    int getFreq(int *pos);
-    int getBigramFreq(int *pos);
-    void searchForTerminalNode(int address, int frequency);
-
-    bool getFirstBitOfByte(int *pos) { return (mDict[*pos] & 0x80) > 0; }
-    bool getSecondBitOfByte(int *pos) { return (mDict[*pos] & 0x40) > 0; }
-    bool getTerminal(int *pos) { return (mDict[*pos] & FLAG_TERMINAL_MASK) > 0; }
-    int getCount(int *pos) { return mDict[(*pos)++] & 0xFF; }
-    unsigned short getChar(int *pos);
+    bool searchForTerminalNode(int address, int frequency);
     int wideStrLen(unsigned short *str);
 
     bool sameAsTyped(unsigned short *word, int length);
@@ -87,7 +98,7 @@ private:
     int *mInputCodes;
     int mInputLength;
     int mMaxAlternatives;
-    unsigned short mWord[128];
+    unsigned short mWord[MAX_WORD_LENGTH];
     int mSkipPos;
     int mMaxEditDistance;
 
@@ -98,6 +109,8 @@ private:
     int mNextLettersSize;
     int mVersion;
     int mBigram;
+    bool mValid;
+    std::vector<NodeIndex> mNodes;
 };
 
 // ----------------------------------------------------------------------------

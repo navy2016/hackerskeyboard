@@ -68,14 +68,14 @@ public class PluginManager extends BroadcastReceiver {
                 }
                 if (dictId == 0)
                     continue;
-                XmlResourceParser xrp = res.getXml(dictId);
-
                 String assetName = null;
                 int resId = 0;
                 String lang = null;
-                try {
+                try (XmlResourceParser xrp = res.getXml(dictId)) {
+                    int events = 0;
                     int current = xrp.getEventType();
                     while (current != XmlResourceParser.END_DOCUMENT) {
+                        if (++events > 4096) throw new IllegalArgumentException("Dictionary metadata too large");
                         if (current == XmlResourceParser.START_TAG) {
                             String tag = xrp.getName();
                             if (tag != null) {
@@ -98,18 +98,21 @@ public class PluginManager extends BroadcastReceiver {
                         current = xrp.getEventType();
                     }
                 } catch (XmlPullParserException e) {
-                    Log.e(TAG, "Dictionary XML parsing failure");
+                    Log.w(TAG, "Skipping invalid dictionary metadata: " + pkgName);
+                    continue;
                 } catch (IOException e) {
-                    Log.e(TAG, "Dictionary XML IOException");
+                    Log.w(TAG, "Skipping unreadable dictionary metadata: " + pkgName);
+                    continue;
                 }
 
-                if ((assetName == null && resId == 0) || lang == null) continue;
+                if ((assetName == null && resId == 0) || lang == null || lang.isEmpty()
+                        || lang.length() > 32) continue;
                 DictPluginSpec spec = new DictPluginSpecSoftKeyboard(pkgName, assetName, resId);
                 mPluginDicts.put(lang, spec);
                 Log.i(TAG, "Found plugin dictionary: lang=" + lang + ", pkg=" + pkgName);
                 success = true;
-            } catch (NameNotFoundException e) {
-                Log.i(TAG, "bad");
+            } catch (NameNotFoundException | RuntimeException e) {
+                Log.w(TAG, "Skipping invalid dictionary plugin: " + pkgName, e);
             } finally {
                 if (!success) {
                     Log.i(TAG, "failed to load plugin dictionary spec from " + pkgName);
@@ -131,6 +134,7 @@ public class PluginManager extends BroadcastReceiver {
                 int langId = res.getIdentifier("dict_language", "string", pkgName);
                 if (langId == 0) continue;
                 String lang = res.getString(langId);
+                if (lang.isEmpty() || lang.length() > 32) continue;
                 int[] rawIds = null;
 
                 // Try single-file version first
@@ -141,7 +145,7 @@ public class PluginManager extends BroadcastReceiver {
                     // try multi-part version
                     int parts = 0;
                     List<Integer> ids = new ArrayList<Integer>();
-                    while (true) {
+                    while (parts < 32) {
                         int id = res.getIdentifier("main" + parts, "raw", pkgName);
                         if (id == 0) break;
                         ids.add(id);
@@ -155,8 +159,8 @@ public class PluginManager extends BroadcastReceiver {
                 mPluginDicts.put(lang, spec);
                 Log.i(TAG, "Found plugin dictionary: lang=" + lang + ", pkg=" + pkgName);
                 success = true;
-            } catch (NameNotFoundException e) {
-                Log.i(TAG, "bad");
+            } catch (NameNotFoundException | RuntimeException e) {
+                Log.w(TAG, "Skipping invalid dictionary plugin: " + pkgName, e);
             } finally {
                 if (!success) {
                     Log.i(TAG, "failed to load plugin dictionary spec from " + pkgName);
@@ -184,16 +188,37 @@ public class PluginManager extends BroadcastReceiver {
         abstract InputStream[] getStreams(Resources res);
 
         public BinaryDictionary getDict(Context context) {
-            Resources res = getResources(context);
-            if (res == null) return null;
+            try {
+                Resources res = getResources(context);
+                if (res == null) return null;
+                InputStream[] dicts = getStreams(res);
+                if (dicts == null) return null;
+                BinaryDictionary dict = new BinaryDictionary(context, dicts, Suggest.DIC_MAIN);
+                if (dict.getSize() == 0) {
+                    dict.close();
+                    return null;
+                }
+                return dict;
+            } catch (RuntimeException | LinkageError e) {
+                Log.w(TAG, "Skipping unusable dictionary plugin: " + mPackageName, e);
+                return null;
+            }
+        }
 
-            InputStream[] dicts = getStreams(res);
-            if (dicts == null) return null;
-            BinaryDictionary dict = new BinaryDictionary(
-                    context, dicts, Suggest.DIC_MAIN);
-            if (dict.getSize() == 0) return null;
-            //Log.i(TAG, "dict size=" + dict.getSize());
-            return dict;
+        InputStream[] openResources(Resources res, int[] ids) {
+            if (ids.length == 0 || ids.length > 32) return null;
+            InputStream[] streams = new InputStream[ids.length];
+            try {
+                for (int i = 0; i < ids.length; i++) streams[i] = res.openRawResource(ids[i]);
+                return streams;
+            } catch (RuntimeException e) {
+                for (InputStream stream : streams) {
+                    if (stream != null) {
+                        try { stream.close(); } catch (IOException ignored) { }
+                    }
+                }
+                throw e;
+            }
         }
     }
 
@@ -218,11 +243,7 @@ public class PluginManager extends BroadcastReceiver {
         @Override
         InputStream[] getStreams(Resources res) {
             if (mRawIds == null || mRawIds.length == 0) return null;
-            InputStream[] streams = new InputStream[mRawIds.length];
-            for (int i = 0; i < mRawIds.length; ++i) {
-                streams[i] = res.openRawResource(mRawIds[i]);
-            }
-            return streams;
+            return openResources(res, mRawIds);
         }
     }
 
@@ -245,6 +266,7 @@ public class PluginManager extends BroadcastReceiver {
                 TypedArray a = res.obtainTypedArray(mResId);
                 int[] resIds;
                 try {
+                    if (a.length() == 0 || a.length() > 32) return null;
                     resIds = new int[a.length()];
                     for (int i = 0; i < a.length(); ++i) {
                         resIds[i] = a.getResourceId(i, 0);
@@ -252,11 +274,7 @@ public class PluginManager extends BroadcastReceiver {
                 } finally {
                     a.recycle();
                 }
-                InputStream[] in = new InputStream[resIds.length];
-                for (int i = 0; i < resIds.length; ++i) {
-                    in[i] = res.openRawResource(resIds[i]);
-                }
-                return in;
+                return openResources(res, resIds);
             } else {
                 try {
                     InputStream in = res.getAssets().open(mAssetName);
@@ -278,6 +296,7 @@ public class PluginManager extends BroadcastReceiver {
 
     static BinaryDictionary getDictionary(Context context, String lang) {
         //Log.i(TAG, "Looking for plugin dictionary for lang=" + lang);
+        if (lang == null || lang.length() < 2) return null;
         DictPluginSpec spec = mPluginDicts.get(lang);
         if (spec == null) spec = mPluginDicts.get(lang.substring(0, 2));
         if (spec == null) {

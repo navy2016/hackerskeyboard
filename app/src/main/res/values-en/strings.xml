@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="main_version">Version: %1$s</string>
+    <string name="version_official">official</string>
+    <string name="version_custom">custom</string>
+    <string name="input_connection_summary">%1$s type=%2$s</string>
+    <string name="notification_enabled">Keyboard notification enabled.</string>
+    <string name="notification_show_keyboard">Show Son of Hacker\'s Keyboard</string>
+    <string name="notification_open_keyboard">Select this to open the keyboard. Disable in settings.</string>
+    <string name="backup_import_error_title">Import failed</string>
+    <string name="backup_export_error_title">Export failed</string>
+    <string name="backup_invalid_message">The backup is invalid, exceeds the limits, or cannot be restored. Your existing data has not been replaced.</string>
+    <string name="backup_restart_title">Ready to restore</string>
+    <string name="backup_restart_message">The backup has been validated. Confirming will close the keyboard. The backup will be applied on the next start; if it fails, your existing data will be restored.</string>
+    <string name="backup_restart_action">Apply and close</string>
+    <string name="backup_export_notice_title">Export settings and dictionaries</string>
+    <string name="backup_export_notice_message">The export contains settings and learned words and is not encrypted. Save it only to a trusted location and do not share it carelessly.</string>
+    <string name="backup_export_action">Continue export</string>
+    <string name="backup_operation_failed">The operation failed. Check the file and available storage, then try again.</string>
+</resources>

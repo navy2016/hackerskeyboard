@@ -17,7 +17,8 @@
       </intent>
     </queries>
 
-    <application android:label="@string/english_ime_name"
+    <application android:name="org.pocketworkstation.pckeyboard.KeyboardApplication"
+            android:label="@string/english_ime_name"
             android:allowBackup="true"
             android:backupAgent="LatinIMEBackupAgent"
             android:restoreAnyVersion="true"
@@ -37,7 +38,7 @@
         </service>
 
         <activity android:name="org.pocketworkstation.pckeyboard.Main"
-		  android:label="Son of Hacker's Keyboard"
+		  android:label="@string/english_ime_name"
                   android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -76,12 +77,14 @@
 
         <activity
 	    android:name="org.pocketworkstation.pckeyboard.ImportSettingsActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
 	    android:theme="@style/TransparentActivityTheme"
             android:exported="false">
         </activity>
 
         <activity
 	    android:name="org.pocketworkstation.pckeyboard.ExportSettingsActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
 	    android:theme="@style/TransparentActivityTheme"
             android:exported="false">
         </activity>

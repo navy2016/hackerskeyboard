@@ -202,6 +202,7 @@ public class LatinIME extends InputMethodService implements
     // Saved shift state when leaving alphabet mode, or when applying multitouch shift
     private int mSavedShiftState;
     private boolean mPasswordText;
+    private boolean mNoPersonalizedLearning = true;
     private boolean mVibrateOn;
     private int mVibrateLen;
     private boolean mSoundOn;
@@ -483,7 +484,7 @@ public class LatinIME extends InputMethodService implements
         if (visible && mNotificationReceiver == null) {
             createNotificationChannel();
             int icon = R.drawable.icon;
-            CharSequence text = "Keyboard notification enabled.";
+            CharSequence text = getString(R.string.notification_enabled);
             long when = System.currentTimeMillis();
 
             // TODO: clean this up?
@@ -502,8 +503,8 @@ public class LatinIME extends InputMethodService implements
                     PendingIntent.getBroadcast(getApplicationContext(), 2, configIntent,
 					       PendingIntent.FLAG_IMMUTABLE);
 
-            String title = "Show Son of Hacker's Keyboard";
-            String body = "Select this to open the keyboard. Disable in settings.";
+            String title = getString(R.string.notification_show_keyboard);
+            String body = getString(R.string.notification_open_keyboard);
 
             NotificationCompat.Builder mBuilder = new NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
                     .setSmallIcon(R.drawable.icon_hk_notification)
@@ -730,6 +731,8 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onStartInput(EditorInfo attribute, boolean restarting) {
+        mNoPersonalizedLearning = attribute == null
+                || !InputPrivacy.allowsLearning(attribute.inputType, attribute.imeOptions);
         super.onStartInput(attribute, restarting);
         if(attribute == null || attribute.inputType == 0)
             // don't do anything further if we don't have any actual field
@@ -793,6 +796,8 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onStartInputView(EditorInfo attribute, boolean restarting) {
+        mNoPersonalizedLearning = !InputPrivacy.allowsLearning(
+                attribute.inputType, attribute.imeOptions);
         sKeyboardSettings.editorPackageName = attribute.packageName;
         sKeyboardSettings.editorFieldName = attribute.fieldName;
         sKeyboardSettings.editorFieldId = attribute.fieldId;
@@ -981,6 +986,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onFinishInput() {
+        mNoPersonalizedLearning = true;
         super.onFinishInput();
 
         onAutoCompletionStateChanged(false);
@@ -2693,7 +2699,9 @@ public class LatinIME extends InputMethodService implements
      */
     private void checkAddToDictionary(CharSequence suggestion,
             int frequencyDelta, boolean addToBigramDictionary) {
-        if (suggestion == null || suggestion.length() < 1)
+        if (mNoPersonalizedLearning || mPasswordText || !mPredictionOnForMode
+                || suggestion == null || suggestion.length() < 1
+                || suggestion.length() >= ExpandableDictionary.MAX_WORD_LENGTH)
             return;
         // Only auto-add to dictionary if auto-correct is ON. Otherwise we'll be
         // adding words in situations where the user or application really
@@ -2713,7 +2721,8 @@ public class LatinIME extends InputMethodService implements
             if (mUserBigramDictionary != null) {
                 CharSequence prevWord = EditingUtil.getPreviousWord(
                         getCurrentInputConnection(), mSentenceSeparators);
-                if (!TextUtils.isEmpty(prevWord)) {
+                if (!TextUtils.isEmpty(prevWord)
+                        && prevWord.length() < ExpandableDictionary.MAX_WORD_LENGTH) {
                     mUserBigramDictionary.addBigrams(prevWord.toString(),
                             suggestion.toString());
                 }
@@ -3233,7 +3242,8 @@ public class LatinIME extends InputMethodService implements
     }
 
     /* package */void promoteToUserDictionary(String word, int frequency) {
-        if (mUserDictionary.isValidWord(word))
+        if (mNoPersonalizedLearning || mPasswordText || !mPredictionOnForMode
+                || mUserDictionary.isValidWord(word))
             return;
         mUserDictionary.addWord(word, frequency);
     }

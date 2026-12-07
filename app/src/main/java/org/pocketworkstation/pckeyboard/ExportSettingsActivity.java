@@ -33,23 +33,33 @@ public class ExportSettingsActivity extends ComponentActivity {
                     new Thread(() -> {
                             try {
                                 lockedWriteZipToUri(uri);
-                                finish();
-                            } catch (Throwable t) {
-                                showError("exporting setting", t);
+                                runOnUiThread(this::finish);
+                            } catch (Exception t) {
+                                showError();
                             }
                     }).start();
                 } else
                     finish();
             }
         );
-        exportLauncher.launch("hk-settings.zip");
+        if (savedInstanceState == null) {
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.backup_export_notice_title)
+                    .setMessage(R.string.backup_export_notice_message)
+                    .setPositiveButton(R.string.backup_export_action,
+                            (dialog, which) -> exportLauncher.launch("hk-settings.zip"))
+                    .setNegativeButton(android.R.string.cancel, (dialog, which) -> finish())
+                    .setOnCancelListener(dialog -> finish())
+                    .show();
+        }
     }
 
-    private void showError(String action, Throwable t) {
+    private void showError() {
         runOnUiThread(()-> {
+                if (isFinishing() || isDestroyed()) return;
                 new AlertDialog.Builder(this)
-                    .setTitle("Error while "+action)
-                    .setMessage(t.toString())
+                    .setTitle(R.string.backup_export_error_title)
+                    .setMessage(R.string.backup_operation_failed)
                     .setPositiveButton(R.string.ok, (d, w) -> {
                             d.dismiss();
                             finish();
@@ -100,9 +110,11 @@ public class ExportSettingsActivity extends ComponentActivity {
         byte[] buffer = new byte[8192];
 
         for (File file : files) {
-            if (file.isDirectory()) {
-                addDirectoryToZip(root, file, zip);
-            } else {
+            String name = file.getName();
+            boolean include = directory.getName().equals("shared_prefs")
+                    ? name.equals(getPackageName() + "_preferences.xml")
+                    : name.matches("(?:auto_dict|userbigram_dict)\\.db(?:-wal|-shm|-journal)?");
+            if (file.isFile() && include) {
                 String entryName = root.toURI()
                     .relativize(file.toURI())
                     .getPath();
