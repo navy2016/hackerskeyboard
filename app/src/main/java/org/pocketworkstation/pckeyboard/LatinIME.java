@@ -215,6 +215,10 @@ public class LatinIME extends InputMethodService implements
     private final PinyinComposition mPinyin = new PinyinComposition();
     private final ArrayList<Integer> mPinyinDisplayIndices = new ArrayList<>();
     private boolean mShowingPinyinCandidates;
+    private final ChineseInput mChineseInput = new ChineseInput();
+    private TextToolsPanel mTextToolsPanel;
+    private int mInputSession;
+    private boolean mTextToolsBackPressed;
     private boolean mVibrateOn;
     private int mVibrateLen;
     private boolean mSoundOn;
@@ -669,6 +673,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onDestroy() {
+        closeTextTools(false);
         mDestroyed = true;
         mPinyin.clear();
         mPinyinEngine = null;
@@ -689,6 +694,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onConfigurationChanged(Configuration conf) {
+        closeTextTools(false);
         Log.i("PCKeyboard", "onConfigurationChanged()");
         // If the system locale changes and is different from the saved
         // locale (mSystemLocale), then reload the input locale list from the
@@ -750,6 +756,9 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onStartInput(EditorInfo attribute, boolean restarting) {
+        mInputSession++;
+        closeTextTools(false);
+        mChineseInput.reset();
         if (restarting && !mPinyin.isEmpty()) {
             InputConnection connection = getCurrentInputConnection();
             if (connection != null) connection.finishComposingText();
@@ -824,6 +833,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onStartInputView(EditorInfo attribute, boolean restarting) {
+        closeTextTools(true);
         if (!mPinyin.isEmpty()) {
             InputConnection connection = getCurrentInputConnection();
             if (connection != null) connection.finishComposingText();
@@ -1020,6 +1030,8 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onFinishInput() {
+        mInputSession++;
+        closeTextTools(false);
         clearPinyinState();
         mPinyinEditorAllowed = false;
         mNoPersonalizedLearning = true;
@@ -1038,6 +1050,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onFinishInputView(boolean finishingInput) {
+        closeTextTools(false);
         if (finishingInput) clearPinyinState();
         else finishPinyinRaw();
         super.onFinishInputView(finishingInput);
@@ -1163,6 +1176,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void hideWindow() {
+        closeTextTools(false);
         onAutoCompletionStateChanged(false);
 
         if (mOptionsDialog != null && mOptionsDialog.isShowing()) {
@@ -1282,6 +1296,11 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && mTextToolsPanel != null) {
+            closeTextTools(true);
+            mTextToolsBackPressed = true;
+            return true;
+        }
         switch (keyCode) {
         case KeyEvent.KEYCODE_BACK:
             if (event.getRepeatCount() == 0
@@ -1307,6 +1326,10 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && mTextToolsBackPressed) {
+            mTextToolsBackPressed = false;
+            return true;
+        }
         switch (keyCode) {
         case KeyEvent.KEYCODE_DPAD_DOWN:
         case KeyEvent.KEYCODE_DPAD_UP:
@@ -1924,6 +1947,7 @@ public class LatinIME extends InputMethodService implements
         mHandler.removeMessages(MSG_UPDATE_OLD_SUGGESTIONS);
         clearSuggestions();
         mPinyinMode = enabled;
+        mChineseInput.reset();
         if (enabled) loadPinyinEngine();
         setCandidatesViewShownInternal(false, false);
         Toast.makeText(this, enabled ? (mPinyinEngine == null
@@ -2030,6 +2054,18 @@ public class LatinIME extends InputMethodService implements
             refreshPinyinComposition();
             return true;
         }
+        if (ChineseInput.isToneMark(code)) {
+            finishPinyinRaw();
+            getCurrentInputConnection().commitText(new String(Character.toChars(code)), 1);
+            return true;
+        }
+        String punctuation = mChineseInput.punctuation(code);
+        if (punctuation != null) {
+            if (mPinyin.size() > 0) choosePinyinCandidate(mPinyin.page() * PinyinComposition.PAGE_SIZE);
+            finishPinyinRaw();
+            getCurrentInputConnection().commitText(punctuation, 1);
+            return true;
+        }
         if (mPinyin.isEmpty()) return false;
         if (code == Keyboard.KEYCODE_DELETE) {
             mPinyin.delete();
@@ -2085,6 +2121,64 @@ public class LatinIME extends InputMethodService implements
             mCandidateViewContainer.setBackgroundColor(KeyboardTheme.background(this, id));
         } else {
             mCandidateViewContainer.setBackgroundResource(R.drawable.keyboard_suggest_strip);
+        }
+    }
+
+    boolean isChineseInputActive() {
+        return !mDestroyed && isPinyinActive() && !mModCtrl && !mModAlt && !mModMeta && !mModFn
+                && !mComposeMode && mDeadAccentBuffer.composeBuffer.length() == 0;
+    }
+
+    private void showTextTools() {
+        EditorInfo editor = getCurrentInputEditorInfo();
+        if (editor == null || !InputPrivacy.allowsTextTools(editor.inputType, editor.imeOptions)) {
+            Toast.makeText(this, R.string.text_tools_private_field, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (getCurrentInputConnection() == null || mTextToolsPanel != null) return;
+        finishPinyinRaw();
+        if (mPredicting) commitTyped(getCurrentInputConnection(), true);
+        getCurrentInputConnection().finishComposingText();
+        resetPrediction();
+        mHandler.removeMessages(MSG_UPDATE_SUGGESTIONS);
+        mHandler.removeMessages(MSG_UPDATE_OLD_SUGGESTIONS);
+        setCandidatesViewShownInternal(false, false);
+        final int session = mInputSession;
+        LatinKeyboardView keyboard = mKeyboardSwitcher.getInputView();
+        int height = keyboard == null ? 0 : keyboard.getHeight();
+        if (keyboard != null) keyboard.closing();
+        TextToolsPanel panel = new TextToolsPanel(this, new TextToolsPanel.Listener() {
+            @Override public void onInsert(String text) {
+                EditorInfo current = getCurrentInputEditorInfo();
+                if (session != mInputSession || mTextToolsPanel == null || current == null
+                        || !InputPrivacy.allowsTextTools(current.inputType, current.imeOptions)
+                        || text == null || text.length() > 8192) return;
+                InputConnection connection = getCurrentInputConnection();
+                if (connection == null) return;
+                connection.commitText(text, 1);
+            }
+            @Override public void onClose() { closeTextTools(true); }
+        }, true);
+        int minimum = (int) (180 * getResources().getDisplayMetrics().density);
+        int maximum = getResources().getDisplayMetrics().heightPixels * 2 / 3;
+        panel.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, Math.min(maximum, Math.max(minimum, height))));
+        mTextToolsPanel = panel;
+        android.widget.FrameLayout container = new android.widget.FrameLayout(this);
+        container.addView(panel);
+        setInputView(container);
+    }
+
+    private void closeTextTools(boolean restoreKeyboard) {
+        if (mTextToolsPanel == null) return;
+        mTextToolsPanel.release();
+        mTextToolsPanel = null;
+        if (mKeyboardSwitcher != null && mKeyboardSwitcher.getInputView() != null) {
+            setInputView(mKeyboardSwitcher.getInputView());
+            if (restoreKeyboard) {
+                updateShiftKeyState(getCurrentInputEditorInfo());
+                if (isPinyinActive()) showPinyinCandidates();
+            }
         }
     }
 
@@ -2151,6 +2245,12 @@ public class LatinIME extends InputMethodService implements
             if (!isShowingOptionDialog()) {
                 handleClose();
             }
+            break;
+        case LatinKeyboardView.KEYCODE_TEXT_TOOLS:
+            final int panelSession = mInputSession;
+            mHandler.post(() -> {
+                if (panelSession == mInputSession && isInputViewShown()) showTextTools();
+            });
             break;
         case LatinKeyboardView.KEYCODE_OPTIONS:
             onOptionKeyPressed();
@@ -3180,6 +3280,7 @@ public class LatinIME extends InputMethodService implements
             applyPinyinMode(false);
             if (mPinyinEnabled) loadPinyinEngine();
         } else if (KeyboardSwitcher.PREF_KEYBOARD_LAYOUT.equals(key)) {
+            closeTextTools(false);
             applyCandidateTheme();
         } else if (PREF_SELECTED_LANGUAGES.equals(key)) {
             mLanguageSwitcher.loadLocales(sharedPreferences);

@@ -862,7 +862,7 @@ public class Keyboard {
      * number of keys that can fit in a row, it will be ignored. If this number is -1, the
      * keyboard will fit as many keys as possible in each row.
      */
-    private Keyboard(Context context, int defaultHeight, int layoutTemplateResId,
+    Keyboard(Context context, int defaultHeight, int layoutTemplateResId,
             CharSequence characters, boolean reversed, int columns, int horizontalPadding) {
         this(context, defaultHeight, layoutTemplateResId);
         int x = 0;

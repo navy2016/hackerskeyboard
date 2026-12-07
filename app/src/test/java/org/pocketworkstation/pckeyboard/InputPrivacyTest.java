@@ -29,6 +29,23 @@ public class InputPrivacyTest {
         assertFalse(InputPrivacy.allowsPinyin(0));
     }
 
+    @Test public void textToolsRejectPasswordAndPrivateEditors() {
+        assertTrue(InputPrivacy.allowsTextTools(InputType.TYPE_CLASS_TEXT, 0));
+        assertTrue(InputPrivacy.allowsTextTools(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, 0));
+        assertFalse(InputPrivacy.allowsTextTools(InputType.TYPE_CLASS_TEXT,
+                EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING));
+        assertFalse(InputPrivacy.allowsTextTools(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_PASSWORD, 0));
+        assertFalse(InputPrivacy.allowsTextTools(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, 0));
+        assertFalse(InputPrivacy.allowsTextTools(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, 0));
+        assertFalse(InputPrivacy.allowsTextTools(InputType.TYPE_CLASS_NUMBER
+                | InputType.TYPE_NUMBER_VARIATION_PASSWORD, 0));
+        assertFalse(InputPrivacy.allowsTextTools(0, 0));
+    }
+
     @Test public void ordinaryTextAllowsLearning() {
         assertTrue(InputPrivacy.allowsLearning(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE));
     }

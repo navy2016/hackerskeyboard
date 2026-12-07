@@ -1433,6 +1433,29 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
     }
 
     private Keyboard getLongPressKeyboard(Key popupKey) {
+        int code = popupKey.codes[0];
+        if (code == ',' && (LatinIME.sKeyboardSettings.popupKeyboardFlags
+                & (Keyboard.POPUP_DISABLE | Keyboard.POPUP_AUTOREPEAT)) == 0) {
+            Keyboard popup = new Keyboard(getContext(), mKeyboard.getKeyHeight(), R.xml.popup_comma);
+            if (LatinIME.sInstance != null && LatinIME.sInstance.isChineseInputActive()) {
+                for (Key key : popup.getKeys()) {
+                    if (key.codes[0] == ',') {
+                        key.codes = new int[]{0xff0c};
+                        key.label = "，";
+                    }
+                }
+            }
+            return popup;
+        }
+        if (LatinIME.sInstance != null && LatinIME.sInstance.isChineseInputActive()
+                && (LatinIME.sKeyboardSettings.popupKeyboardFlags
+                    & (Keyboard.POPUP_DISABLE | Keyboard.POPUP_AUTOREPEAT)) == 0) {
+            String alternatives = ChineseInput.alternatives(code, popupKey.isShifted());
+            if (alternatives != null) {
+                return new Keyboard(getContext(), mKeyboard.getKeyHeight(), R.xml.kbd_popup_template,
+                        alternatives, popupKey.popupReversed, -1, getPaddingLeft() + getPaddingRight());
+            }
+        }
         final WeakHashMap<Key, Keyboard> cache;
         if (popupKey.isDistinctCaps()) {
             cache = mMiniKeyboardCacheCaps;

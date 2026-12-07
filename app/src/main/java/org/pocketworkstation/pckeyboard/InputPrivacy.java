@@ -8,6 +8,19 @@ final class InputPrivacy {
         return !prohibitLearning && allowsLearning(inputType, imeOptions);
     }
 
+    static boolean allowsTextTools(int inputType, int imeOptions) {
+        if ((imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0) return false;
+        int inputClass = inputType & InputType.TYPE_MASK_CLASS;
+        int variation = inputType & InputType.TYPE_MASK_VARIATION;
+        if (inputClass == InputType.TYPE_CLASS_NUMBER) {
+            return variation != InputType.TYPE_NUMBER_VARIATION_PASSWORD;
+        }
+        if (inputClass != InputType.TYPE_CLASS_TEXT) return false;
+        return variation != InputType.TYPE_TEXT_VARIATION_PASSWORD
+                && variation != InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                && variation != InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD;
+    }
+
     static boolean allowsPinyin(int inputType) {
         if ((inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return false;
         int variation = inputType & InputType.TYPE_MASK_VARIATION;

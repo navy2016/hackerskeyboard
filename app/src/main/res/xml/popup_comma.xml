@@ -29,8 +29,9 @@
         hackkbd:rowEdgeFlags="top|bottom"
     >
         <Key
-            hackkbd:codes="@integer/key_settings"
-            hackkbd:keyIcon="@drawable/sym_keyboard_settings"
+            hackkbd:codes="-10025"
+            hackkbd:keyWidth="24%p"
+            hackkbd:keyLabel="@string/popup_clipboard_label"
             hackkbd:keyEdgeFlags="left" />
         <Key
             hackkbd:keyLabel=","

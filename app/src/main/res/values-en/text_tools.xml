@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="text_tools_title">Clipboard and quick phrases</string>
+    <string name="popup_clipboard_label">Clipboard</string>
+    <string name="text_tools_private_field">Unavailable in private input fields</string>
+    <string name="text_tools_clipboard">Clipboard</string>
+    <string name="text_tools_phrases">Quick phrases</string>
+    <string name="text_tools_back">Back</string>
+    <string name="text_tools_add">Add</string>
+    <string name="text_tools_clear">Clear all</string>
+    <string name="text_tools_insert_only">Tap a card to insert its text into the current field. Nothing is sent automatically.</string>
+    <string name="text_tools_clipboard_sensitive">Sensitive clipboard content was not read or saved.</string>
+    <string name="text_tools_clipboard_too_long">Clipboard text exceeds 8,192 characters and was not saved.</string>
+    <string name="text_tools_clipboard_unavailable">Clipboard text could not be read or saved.</string>
+    <string name="text_tools_clipboard_empty">No temporary clipboard history. Opening this panel captures the current plain text once. History stays in memory until removed or this process ends.</string>
+    <string name="text_tools_phrases_empty">No quick phrases yet. Add a phrase or save a clipboard card.</string>
+    <string name="text_tools_edit">Edit</string>
+    <string name="text_tools_delete">Delete</string>
+    <string name="text_tools_save_phrase">Save as phrase</string>
+    <string name="text_tools_saved">Phrase saved</string>
+    <string name="text_tools_clear_phrases_confirm">Delete all saved quick phrases? This cannot be undone.</string>
+    <string name="text_tools_clear_clipboard_confirm">Clear this keyboard’s temporary clipboard history? The system clipboard is unchanged.</string>
+    <string name="text_tools_confirm_clear">Clear all</string>
+    <string name="text_tools_cancel">Cancel</string>
+    <string name="text_tools_save">Save</string>
+    <string name="text_tools_done">Done</string>
+    <string name="text_tools_store_error">Cannot read or save phrases. Storage may be unavailable, the file may be damaged, or the limit may have been reached. Existing saved data has not been replaced.</string>
+    <string name="text_tools_open_error">Cannot open the phrase editor.</string>
+    <string name="text_tools_missing">This phrase no longer exists.</string>
+    <string name="text_tools_limits">Up to %1$d phrases, each up to %2$d characters. Stored only on this device and excluded from backups.</string>
+    <string name="text_tools_phrase_hint">Enter a phrase (multiple lines supported)</string>
+    <string name="text_tools_invalid">Enter nonblank text with valid characters, up to 8,192 characters. An oversized paste is rejected in full.</string>
+</resources>
