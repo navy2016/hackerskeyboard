@@ -53,6 +53,7 @@ final class LiveTextSelection {
     boolean update(String text) {
         if (editor == null || text == null || text.length() > MAX_INSERTED || !validUnicode(text)) return false;
         Snapshot current = editor.snapshot();
+        if (current == null) return false;
         if (!matches(current)) {
             end();
             return false;
