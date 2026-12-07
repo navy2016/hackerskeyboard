@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_no_personalized_learning_title">Disable personalized learning</string>
+    <string name="pref_no_personalized_learning_summary">Do not automatically save typed words. When disabled, password fields and app privacy requests are still respected.</string>
+    <string name="pref_pinyin_mode_title">Use Pinyin input</string>
+    <string name="pref_pinyin_mode_summary">Type Chinese in this keyboard; you can also assign Pinyin / English switching to gestures or volume keys.</string>
+    <string name="swipe_toggle_pinyin">Toggle Pinyin / English</string>
+    <string name="pinyin_mode_enabled">Pinyin input</string>
+    <string name="pinyin_mode_disabled">English input</string>
+    <string name="pinyin_loading">The Pinyin dictionary is loading. Pinyin will activate automatically when ready.</string>
+    <string name="pinyin_unavailable">The Pinyin dictionary could not be loaded. English input remains active.</string>
+    <string name="pinyin_previous_page">Previous page</string>
+    <string name="pinyin_next_page">Next page</string>
+    <string name="layout_soft_lilac">Soft Lilac</string>
+    <string name="layout_graphite">Graphite Dark</string>
+    <string name="layout_cream">Cream White</string>
+    <string name="layout_mint">Mint Green</string>
+    <string name="layout_sea_salt">Sea Salt Blue</string>
+    <string name="layout_neon_purple">Neon Purple</string>
+</resources>

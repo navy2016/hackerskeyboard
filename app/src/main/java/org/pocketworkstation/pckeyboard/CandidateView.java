@@ -60,6 +60,7 @@ public class CandidateView extends View {
     private Rect mBgPadding;
 
     private final TextView mPreviewText;
+    private final android.content.res.ColorStateList mDefaultPreviewColors;
     private final PopupWindow mPreviewPopup;
     private int mCurrentWordIndex;
     private Drawable mDivider;
@@ -74,9 +75,9 @@ public class CandidateView extends View {
 
     private static final int X_GAP = 10;
     
-    private final int mColorNormal;
-    private final int mColorRecommended;
-    private final int mColorOther;
+    private int mColorNormal;
+    private int mColorRecommended;
+    private int mColorOther;
     private final Paint mPaint;
     private final int mDescent;
     private boolean mScrolled;
@@ -107,6 +108,7 @@ public class CandidateView extends View {
         Resources res = context.getResources();
         mPreviewPopup = new PopupWindow(context);
         mPreviewText = (TextView) inflate.inflate(R.layout.candidate_preview, null);
+        mDefaultPreviewColors = mPreviewText.getTextColors();
         mPreviewPopup.setWindowLayoutMode(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         mPreviewPopup.setContentView(mPreviewText);
         mPreviewPopup.setBackgroundDrawable(null);
@@ -198,6 +200,23 @@ public class CandidateView extends View {
      */
     public void setService(LatinIME listener) {
         mService = listener;
+    }
+
+    public void applyTheme(int id) {
+        Context context = getContext();
+        mColorNormal = KeyboardTheme.text(context, id);
+        mColorRecommended = KeyboardTheme.accent(context, id);
+        mColorOther = KeyboardTheme.secondary(context, id);
+        if (KeyboardTheme.isModern(id)) {
+            setBackgroundColor(KeyboardTheme.background(context, id));
+            mPreviewText.setTextColor(mColorNormal);
+            mPreviewText.setBackgroundColor(KeyboardTheme.background(context, id));
+        } else {
+            setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            mPreviewText.setTextColor(mDefaultPreviewColors);
+            mPreviewText.setBackgroundResource(R.drawable.candidate_feedback_background);
+        }
+        invalidate();
     }
     
     @Override

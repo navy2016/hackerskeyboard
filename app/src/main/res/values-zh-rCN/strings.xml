@@ -90,6 +90,12 @@
         <item>@string/layout_gingerbread</item>
         <item>@string/layout_stone_bold</item>
         <item>@string/layout_trans_neon</item>
+        <item>@string/layout_soft_lilac</item>
+        <item>@string/layout_graphite</item>
+        <item>@string/layout_cream</item>
+        <item>@string/layout_mint</item>
+        <item>@string/layout_sea_salt</item>
+        <item>@string/layout_neon_purple</item>
     </string-array>
     <string name="title_keyboard_mode_portrait">竖屏键盘模式</string>
     <string name="title_keyboard_mode_landscape">横屏键盘模式</string>
@@ -199,6 +205,7 @@
         <item>上一种语言</item>
         <item>下一种语言</item>
         <item>粘贴</item>
+        <item>@string/swipe_toggle_pinyin</item>
     </string-array>
     <string name="title_popup_content">长按弹出键盘内容</string>
     <string-array name="popup_content_entries">

@@ -1,0 +1,53 @@
+Offline simplified-Chinese pinyin dictionary
+
+Original copyright: Copyright (c) 2009, The Android Open Source Project
+License: Apache License, Version 2.0. See LICENSE and upstream NOTICE
+(trailing blank lines normalized; copyright and license text unchanged).
+Source repository: https://github.com/oxangen/PinyinIME
+Dictionary source: https://raw.githubusercontent.com/oxangen/PinyinIME/master/jni/data/rawdict_utf16_65105_freq.txt
+Source Git blob SHA-1: 28805ba68eb8df265c1d227fb99e841ff3302aef
+Source SHA-256: 408700f28a56091fa07f3b849a0f134fbfc71e6b2ae9b3f52973a5b076f599ff
+Upstream NOTICE: https://raw.githubusercontent.com/oxangen/PinyinIME/master/NOTICE
+Original upstream NOTICE SHA-256: b5830d96fb5a7e7e7ebcc295f352846b4b998e78fdc8f9aa68e134d2e4b39986
+
+Modified distribution: the original UTF-16 word-frequency records were converted
+into deterministic gzip-compressed UTF-8 TSV by tools/pinyin/convert_dictionary.py.
+Only records with the source simplified-Chinese flag 0 are retained. Syllables
+are joined with ASCII apostrophes, u-umlaut uses v, and records are sorted by
+spelling and word. Duplicate spelling/word pairs retain the highest frequency
+(the reviewed source contains no such simplified-record duplicates).
+No user data, learning records, or runtime downloads are used.
+
+Source records: 65105
+Simplified records / output entries: 55320
+TSV format: apostrophe-separated-spelling<TAB>word<TAB>positive-frequency<LF>
+TSV bytes: 1705588
+TSV SHA-256: eac2bbf2062c30854d05e55a5d4cac3d26a2e18c1ddd5b9dc453f7c54cf5bc58
+Gzip bytes: 747773
+Gzip SHA-256: 0368f0163d77b66f5b3ed89b9a63002b5fb330c85524ddf7779546ad5a358d3c
+
+Reproduce from a downloaded local copy of the exact source above:
+python3 tools/pinyin/convert_dictionary.py rawdict_utf16_65105_freq.txt app/src/main/assets/pinyin/dictionary.tsv.gz
+Verify without changing the existing asset:
+python3 tools/pinyin/convert_dictionary.py rawdict_utf16_65105_freq.txt app/src/main/assets/pinyin/dictionary.tsv.gz --check
+
+Runtime interface: PinyinEngine.load(InputStream) owns and closes its gzip input
+stream on success or failure. Initialization belongs on a background thread.
+The resulting engine is immutable and suggest calls have only local state.
+Input accepts lowercase ASCII a-z and apostrophes, with v representing u-umlaut;
+empty, malformed, or over-64-character input yields an empty list. Leading and
+repeated apostrophes are malformed; one trailing apostrophe is accepted.
+Candidate.consumed counts original input characters, including an apostrophe
+immediately following a consumed prefix. A completed or whole-phrase candidate
+consumes all original input, whereas a partial candidate leaves the suffix.
+Limits: 64 results; 100000 dictionary records; 512 characters per line;
+8 MiB compressed; 16 Mi characters decompressed; 64 spelling characters;
+32 code points per word.
+Search uses a 12-path beam and up to 2048 entries per exact spelling scan.
+One- and two-letter prefixes use precomputed top-64 completion indexes; longer
+prefixes share a 1000-entry scan budget. Entries are shortlisted before beam
+combination (64 for the whole input, 12 for a suffix). The asset's largest
+exact-spelling group has 108 entries. Beam search and prefix completion are bounded heuristics,
+not exhaustive sentence decoding. Result ranking groups exact matches first,
+then complete composed phrases, completions, and selectable first segments.
+For limits of at least four, up to eight slots are reserved for first segments.

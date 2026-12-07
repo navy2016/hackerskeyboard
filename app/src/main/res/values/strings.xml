@@ -205,6 +205,12 @@
         <item>@string/layout_gingerbread</item>
         <item>@string/layout_stone_bold</item>
         <item>@string/layout_trans_neon</item>
+        <item>@string/layout_soft_lilac</item>
+        <item>@string/layout_graphite</item>
+        <item>@string/layout_cream</item>
+        <item>@string/layout_mint</item>
+        <item>@string/layout_sea_salt</item>
+        <item>@string/layout_neon_purple</item>
     </string-array>
 
     <!--
@@ -222,6 +228,12 @@
         <item>1</item>
         <item>2</item>
         <item>3</item>
+        <item>8</item>
+        <item>9</item>
+        <item>10</item>
+        <item>11</item>
+        <item>12</item>
+        <item>13</item>
     </string-array>
 
     <string name="title_keyboard_mode_portrait">Keyboard mode, portrait</string>
@@ -410,6 +422,7 @@
         <item>Previous language</item>
         <item>Next language</item>
         <item>Paste</item>
+        <item>@string/swipe_toggle_pinyin</item>
     </string-array>
     <string-array name="swipe_action_values">
         <item>none</item>
@@ -424,6 +437,7 @@
         <item>lang_prev</item>
         <item>lang_next</item>
         <item>paste</item>
+        <item>toggle_pinyin</item>
     </string-array>
     <string name="default_swipe_up">extension</string>
     <string name="default_swipe_down">close</string>

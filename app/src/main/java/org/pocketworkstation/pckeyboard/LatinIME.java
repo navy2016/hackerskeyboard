@@ -106,6 +106,8 @@ public class LatinIME extends InputMethodService implements
     private static final String PREF_QUICK_FIXES = "quick_fixes";
     private static final String PREF_SHOW_SUGGESTIONS = "show_suggestions";
     private static final String PREF_AUTO_COMPLETE = "auto_complete";
+    private static final String PREF_NO_PERSONALIZED_LEARNING = "pref_no_personalized_learning";
+    private static final String PREF_PINYIN_MODE = "pref_pinyin_mode";
     // private static final String PREF_BIGRAM_SUGGESTIONS =
     // "bigram_suggestion";
     private static final String PREF_VOICE_MODE = "voice_mode";
@@ -203,6 +205,15 @@ public class LatinIME extends InputMethodService implements
     private int mSavedShiftState;
     private boolean mPasswordText;
     private boolean mNoPersonalizedLearning = true;
+    private boolean mProhibitLearning = true;
+    private boolean mPinyinMode;
+    private boolean mPinyinEditorAllowed;
+    private boolean mPinyinLoading;
+    private boolean mDestroyed;
+    private PinyinEngine mPinyinEngine;
+    private final PinyinComposition mPinyin = new PinyinComposition();
+    private final ArrayList<Integer> mPinyinDisplayIndices = new ArrayList<>();
+    private boolean mShowingPinyinCandidates;
     private boolean mVibrateOn;
     private int mVibrateLen;
     private boolean mSoundOn;
@@ -369,6 +380,9 @@ public class LatinIME extends InputMethodService implements
         mOrientation = conf.orientation;
         final SharedPreferences prefs = PreferenceManager
                 .getDefaultSharedPreferences(this);
+        mProhibitLearning = prefs.getBoolean(PREF_NO_PERSONALIZED_LEARNING, true);
+        mPinyinMode = prefs.getBoolean(PREF_PINYIN_MODE, false);
+        if (mPinyinMode) loadPinyinEngine();
         mLanguageSwitcher = new LanguageSwitcher(this);
         mLanguageSwitcher.loadLocales(prefs);
         mKeyboardSwitcher = KeyboardSwitcher.getInstance();
@@ -653,6 +667,9 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onDestroy() {
+        mDestroyed = true;
+        mPinyin.clear();
+        mPinyinEngine = null;
         if (mUserDictionary != null) {
             mUserDictionary.close();
         }
@@ -731,8 +748,16 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onStartInput(EditorInfo attribute, boolean restarting) {
+        if (restarting && !mPinyin.isEmpty()) {
+            InputConnection connection = getCurrentInputConnection();
+            if (connection != null) connection.finishComposingText();
+        }
+        clearPinyinState();
+        mPinyinEditorAllowed = attribute != null && InputPrivacy.allowsPinyin(attribute.inputType);
+        mProhibitLearning = PreferenceManager.getDefaultSharedPreferences(this)
+                .getBoolean(PREF_NO_PERSONALIZED_LEARNING, true);
         mNoPersonalizedLearning = attribute == null
-                || !InputPrivacy.allowsLearning(attribute.inputType, attribute.imeOptions);
+                || !InputPrivacy.allowsLearning(attribute.inputType, attribute.imeOptions, mProhibitLearning);
         super.onStartInput(attribute, restarting);
         if(attribute == null || attribute.inputType == 0)
             // don't do anything further if we don't have any actual field
@@ -763,6 +788,7 @@ public class LatinIME extends InputMethodService implements
             .findViewById(R.id.candidates);
             mCandidateView.setPadding(0, 0, 0, 0);
             mCandidateView.setService(this);
+            applyCandidateTheme();
             setCandidatesView(mCandidateViewContainer);
         }
         // setCandidatesViewShown(true);
@@ -796,8 +822,14 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onStartInputView(EditorInfo attribute, boolean restarting) {
+        if (!mPinyin.isEmpty()) {
+            InputConnection connection = getCurrentInputConnection();
+            if (connection != null) connection.finishComposingText();
+        }
+        clearPinyinState();
+        mPinyinEditorAllowed = InputPrivacy.allowsPinyin(attribute.inputType);
         mNoPersonalizedLearning = !InputPrivacy.allowsLearning(
-                attribute.inputType, attribute.imeOptions);
+                attribute.inputType, attribute.imeOptions, mProhibitLearning);
         sKeyboardSettings.editorPackageName = attribute.packageName;
         sKeyboardSettings.editorFieldName = attribute.fieldName;
         sKeyboardSettings.editorFieldId = attribute.fieldId;
@@ -986,6 +1018,8 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onFinishInput() {
+        clearPinyinState();
+        mPinyinEditorAllowed = false;
         mNoPersonalizedLearning = true;
         super.onFinishInput();
 
@@ -1002,6 +1036,8 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onFinishInputView(boolean finishingInput) {
+        if (finishingInput) clearPinyinState();
+        else finishPinyinRaw();
         super.onFinishInputView(finishingInput);
         // Remove penging messages related to update suggestions
         mHandler.removeMessages(MSG_UPDATE_SUGGESTIONS);
@@ -1020,6 +1056,13 @@ public class LatinIME extends InputMethodService implements
             int candidatesEnd) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd,
                 candidatesStart, candidatesEnd);
+        if (!mPinyin.isEmpty() && (candidatesStart < 0
+                || newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) {
+            InputConnection connection = getCurrentInputConnection();
+            clearPinyinState();
+            if (connection != null) connection.finishComposingText();
+            showPinyinCandidates();
+        }
 
         // If the current selection in the text view changes, we should
         // clear whatever candidate text we have.
@@ -1132,6 +1175,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onDisplayCompletions(CompletionInfo[] completions) {
+        if (isPinyinActive()) return;
         if (mCompletionOn) {
             mCompletions = completions;
             if (completions == null) {
@@ -1165,7 +1209,7 @@ public class LatinIME extends InputMethodService implements
         boolean visible = shown
         && onEvaluateInputViewShown()
         && mKeyboardSwitcher.getInputView() != null
-        && isPredictionOn()
+        && (isPredictionOn() || (isPinyinActive() && !mPinyin.isEmpty()))
         && (needsInputViewShown
                 ? mKeyboardSwitcher.getInputView().isShown()
                         : true);
@@ -1478,6 +1522,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     public boolean addWordToDictionary(String word) {
+        if (mShowingPinyinCandidates || isPinyinActive()) return false;
         mUserDictionary.addWord(word, 128);
         // Suggestion strip should be updated after the operation of adding word
         // to the
@@ -1823,9 +1868,231 @@ public class LatinIME extends InputMethodService implements
         return false;
     }
 
+    private boolean isPinyinActive() {
+        return mPinyinMode && mPinyinEngine != null && mPinyinEditorAllowed;
+    }
+
+    private void loadPinyinEngine() {
+        if (mPinyinEngine != null || mPinyinLoading || mDestroyed) return;
+        mPinyinLoading = true;
+        new Thread(() -> {
+            PinyinEngine loaded = null;
+            try {
+                loaded = PinyinEngine.load(getAssets().open("pinyin/dictionary.tsv.gz"));
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
+                Log.w(TAG, "Offline pinyin dictionary could not be loaded");
+            }
+            final PinyinEngine result = loaded;
+            mHandler.post(() -> {
+                if (mDestroyed) return;
+                mPinyinLoading = false;
+                if (result != null) {
+                    if (mPinyinMode && mPredicting) commitTyped(getCurrentInputConnection(), true);
+                    mPinyinEngine = result;
+                    if (mPinyinMode) {
+                        mHandler.removeMessages(MSG_UPDATE_SUGGESTIONS);
+                        mHandler.removeMessages(MSG_UPDATE_OLD_SUGGESTIONS);
+                        resetPrediction();
+                        clearSuggestions();
+                        showPinyinCandidates();
+                        Toast.makeText(this, R.string.pinyin_mode_enabled, Toast.LENGTH_SHORT).show();
+                    }
+                } else if (mPinyinMode) {
+                    mPinyinMode = false;
+                    PreferenceManager.getDefaultSharedPreferences(this).edit()
+                            .putBoolean(PREF_PINYIN_MODE, false).apply();
+                    Toast.makeText(this, R.string.pinyin_unavailable, Toast.LENGTH_LONG).show();
+                }
+            });
+        }, "load-pinyin-dictionary").start();
+    }
+
+    private void applyPinyinMode(boolean enabled) {
+        if (mPinyinMode == enabled) return;
+        finishPinyinRaw();
+        if (mPredicting) commitTyped(getCurrentInputConnection(), true);
+        resetPrediction();
+        mWord.reset();
+        mBestWord = null;
+        mWordHistory.clear();
+        mWordToSuggestions.clear();
+        mHandler.removeMessages(MSG_UPDATE_SUGGESTIONS);
+        mHandler.removeMessages(MSG_UPDATE_OLD_SUGGESTIONS);
+        clearSuggestions();
+        mPinyinMode = enabled;
+        if (enabled) loadPinyinEngine();
+        setCandidatesViewShownInternal(false, false);
+        Toast.makeText(this, enabled ? (mPinyinEngine == null
+                ? R.string.pinyin_loading : R.string.pinyin_mode_enabled)
+                : R.string.pinyin_mode_disabled, Toast.LENGTH_SHORT).show();
+    }
+
+    private void clearPinyinState() {
+        mPinyin.clear();
+        mShowingPinyinCandidates = false;
+        mPinyinDisplayIndices.clear();
+    }
+
+    private void finishPinyinRaw() {
+        if (mPinyin.isEmpty()) return;
+        String raw = mPinyin.takeRaw();
+        InputConnection connection = getCurrentInputConnection();
+        if (connection != null) {
+            connection.commitText(raw, 1);
+            connection.finishComposingText();
+        }
+        mShowingPinyinCandidates = false;
+        mPinyinDisplayIndices.clear();
+        clearSuggestions();
+        if (isPinyinActive()) setCandidatesViewShownInternal(false, false);
+    }
+
+    private void refreshPinyinComposition() {
+        InputConnection connection = getCurrentInputConnection();
+        if (connection == null) {
+            clearPinyinState();
+            return;
+        }
+        if (mPinyin.isEmpty()) {
+            connection.commitText("", 1);
+            connection.finishComposingText();
+        } else {
+            connection.setComposingText(mPinyin.text(), 1);
+            mPinyin.update(mPinyinEngine.suggest(mPinyin.text(), 64));
+        }
+        showPinyinCandidates();
+    }
+
+    private void showPinyinCandidates() {
+        if (!isPinyinActive()) return;
+        boolean visible = !mPinyin.isEmpty();
+        setCandidatesViewShownInternal(visible, false);
+        mShowingPinyinCandidates = visible;
+        mPinyinDisplayIndices.clear();
+        if (mCandidateView == null) return;
+        ArrayList<CharSequence> labels = new ArrayList<>();
+        int start = mPinyin.page() * PinyinComposition.PAGE_SIZE;
+        int end = Math.min(start + PinyinComposition.PAGE_SIZE, mPinyin.size());
+        for (int i = start; i < end; i++) {
+            labels.add((i - start + 1) + " " + mPinyin.candidates().get(i).text);
+            mPinyinDisplayIndices.add(i);
+        }
+        if (mPinyin.page() > 0) {
+            labels.add(getString(R.string.pinyin_previous_page));
+            mPinyinDisplayIndices.add(-1);
+        }
+        if (end < mPinyin.size()) {
+            labels.add(getString(R.string.pinyin_next_page));
+            mPinyinDisplayIndices.add(-2);
+        }
+        mCandidateView.setSuggestions(labels, true, true, false);
+        applyCandidateTheme();
+    }
+
+    private void choosePinyinCandidate(int index) {
+        InputConnection connection = getCurrentInputConnection();
+        if (connection == null) return;
+        String selected = mPinyin.choose(index);
+        if (selected == null) return;
+        connection.beginBatchEdit();
+        connection.commitText(selected, 1);
+        connection.finishComposingText();
+        if (!mPinyin.isEmpty()) connection.setComposingText(mPinyin.text(), 1);
+        connection.endBatchEdit();
+        if (!mPinyin.isEmpty()) mPinyin.update(mPinyinEngine.suggest(mPinyin.text(), 64));
+        showPinyinCandidates();
+    }
+
+    private boolean handlePinyinKey(int code) {
+        if (!isPinyinActive()) return false;
+        if (getCurrentInputConnection() == null) {
+            clearPinyinState();
+            return false;
+        }
+        if (mModCtrl || mModAlt || mModMeta || mModFn || mComposeMode
+                || mDeadAccentBuffer.composeBuffer.length() > 0) {
+            finishPinyinRaw();
+            return false;
+        }
+        if ((code >= 'a' && code <= 'z') || (code >= 'A' && code <= 'Z')) {
+            if (!mPinyin.append(code)) {
+                finishPinyinRaw();
+                mPinyin.append(code);
+            }
+            refreshPinyinComposition();
+            return true;
+        }
+        if (code == '\'' && !mPinyin.isEmpty() && mPinyin.append(code)) {
+            refreshPinyinComposition();
+            return true;
+        }
+        if (mPinyin.isEmpty()) return false;
+        if (code == Keyboard.KEYCODE_DELETE) {
+            mPinyin.delete();
+            refreshPinyinComposition();
+            return true;
+        }
+        if (code == LatinKeyboardView.KEYCODE_ESCAPE) {
+            clearPinyinState();
+            getCurrentInputConnection().commitText("", 1);
+            getCurrentInputConnection().finishComposingText();
+            showPinyinCandidates();
+            return true;
+        }
+        if (code >= '1' && code <= '9') {
+            int choice = mPinyin.page() * PinyinComposition.PAGE_SIZE + code - '1';
+            if (choice < mPinyin.size()) {
+                choosePinyinCandidate(choice);
+                return true;
+            }
+            finishPinyinRaw();
+            return false;
+        }
+        if (code == ASCII_SPACE) {
+            if (mPinyin.size() > 0) choosePinyinCandidate(mPinyin.page() * PinyinComposition.PAGE_SIZE);
+            else finishPinyinRaw();
+            return true;
+        }
+        if (code == ASCII_ENTER) {
+            finishPinyinRaw();
+            showPinyinCandidates();
+            return true;
+        }
+        if (code == LatinKeyboardView.KEYCODE_PAGE_UP || code == LatinKeyboardView.KEYCODE_PAGE_DOWN) {
+            mPinyin.changePage(code == LatinKeyboardView.KEYCODE_PAGE_UP ? -1 : 1);
+            showPinyinCandidates();
+            return true;
+        }
+        if (code == Keyboard.KEYCODE_SHIFT || code == LatinKeyboardView.KEYCODE_CTRL_LEFT
+                || code == LatinKeyboardView.KEYCODE_ALT_LEFT || code == LatinKeyboardView.KEYCODE_META_LEFT
+                || code == LatinKeyboardView.KEYCODE_FN) return false;
+        if (code >= 32 && code < 127 && mPinyin.size() > 0) {
+            choosePinyinCandidate(mPinyin.page() * PinyinComposition.PAGE_SIZE);
+        }
+        finishPinyinRaw();
+        return false;
+    }
+
+    private void applyCandidateTheme() {
+        if (mCandidateView == null || mCandidateViewContainer == null) return;
+        int id = KeyboardTheme.current(this);
+        mCandidateView.applyTheme(id);
+        if (KeyboardTheme.isModern(id)) {
+            mCandidateViewContainer.setBackgroundColor(KeyboardTheme.background(this, id));
+        } else {
+            mCandidateViewContainer.setBackgroundResource(R.drawable.keyboard_suggest_strip);
+        }
+    }
+
     // Implementation of KeyboardViewListener
 
     public void onKey(int primaryCode, int[] keyCodes, int x, int y) {
+        if (handlePinyinKey(primaryCode)) {
+            mEnteredText = null;
+            mJustRevertedSeparator = null;
+            mKeyboardSwitcher.onKey(primaryCode);
+            return;
+        }
         long when = SystemClock.uptimeMillis();
         if (primaryCode != Keyboard.KEYCODE_DELETE
                 || when > mLastKeyTime + QUICK_PRESS) {
@@ -1982,6 +2249,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     public void onText(CharSequence text) {
+        finishPinyinRaw();
         //mDeadAccentBuffer.clear();  // FIXME
         InputConnection ic = getCurrentInputConnection();
         if (ic == null)
@@ -2301,6 +2569,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     private void handleClose() {
+        finishPinyinRaw();
         commitTyped(getCurrentInputConnection(), true);
         requestHideSelf(0);
         if (mKeyboardSwitcher != null) {
@@ -2343,7 +2612,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     private boolean isPredictionOn() {
-        return mPredictionOnForMode && isPredictionWanted();
+        return !isPinyinActive() && mPredictionOnForMode && isPredictionWanted();
     }
 
     private boolean isPredictionWanted() {
@@ -2392,6 +2661,10 @@ public class LatinIME extends InputMethodService implements
     }
 
     private void updateSuggestions() {
+        if (isPinyinActive()) {
+            showPinyinCandidates();
+            return;
+        }
         LatinKeyboardView inputView = mKeyboardSwitcher.getInputView();
         ((LatinKeyboard) inputView.getKeyboard()).setPreferredLetters(null);
 
@@ -2491,6 +2764,18 @@ public class LatinIME extends InputMethodService implements
     }
 
     public void pickSuggestionManually(int index, CharSequence suggestion) {
+        if (mShowingPinyinCandidates) {
+            if (!isPinyinActive() || index < 0 || index >= mPinyinDisplayIndices.size()) return;
+            int choice = mPinyinDisplayIndices.get(index);
+            if (choice < 0) {
+                mPinyin.changePage(choice == -1 ? -1 : 1);
+                showPinyinCandidates();
+            } else {
+                choosePinyinCandidate(choice);
+            }
+            return;
+        }
+        if (mCandidateView == null) return;
         List<CharSequence> suggestions = mCandidateView.getSuggestions();
 
         final boolean correcting = TextEntryState.isCorrecting();
@@ -2658,6 +2943,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     private void setOldSuggestions() {
+        if (isPinyinActive()) return;
         if (mCandidateView != null
                 && mCandidateView.isShowingAddToDictionaryHint()) {
             return;
@@ -2679,6 +2965,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     private void setNextSuggestions() {
+        if (isPinyinActive()) return;
         setSuggestions(mSuggestPuncList, false, false, false);
     }
 
@@ -2699,7 +2986,7 @@ public class LatinIME extends InputMethodService implements
      */
     private void checkAddToDictionary(CharSequence suggestion,
             int frequencyDelta, boolean addToBigramDictionary) {
-        if (mNoPersonalizedLearning || mPasswordText || !mPredictionOnForMode
+        if (mProhibitLearning || isPinyinActive() || mNoPersonalizedLearning || mPasswordText || !mPredictionOnForMode
                 || suggestion == null || suggestion.length() < 1
                 || suggestion.length() >= ExpandableDictionary.MAX_WORD_LENGTH)
             return;
@@ -2801,6 +3088,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     void toggleLanguage(boolean reset, boolean next) {
+        finishPinyinRaw();
         if (reset) {
             mLanguageSwitcher.reset();
         } else {
@@ -2824,6 +3112,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     void paste() {
+        finishPinyinRaw();
 	ClipboardManager clipboard =
             (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
 
@@ -2877,7 +3166,16 @@ public class LatinIME extends InputMethodService implements
             Log.w(TAG, "Not all flag settings handled, remaining=" + unhandledFlags);
         }
 
-        if (PREF_SELECTED_LANGUAGES.equals(key)) {
+        if (PREF_NO_PERSONALIZED_LEARNING.equals(key)) {
+            mProhibitLearning = sharedPreferences.getBoolean(key, true);
+            EditorInfo editor = getCurrentInputEditorInfo();
+            mNoPersonalizedLearning = editor == null || !InputPrivacy.allowsLearning(
+                    editor.inputType, editor.imeOptions, mProhibitLearning);
+        } else if (PREF_PINYIN_MODE.equals(key)) {
+            applyPinyinMode(sharedPreferences.getBoolean(key, false));
+        } else if (KeyboardSwitcher.PREF_KEYBOARD_LAYOUT.equals(key)) {
+            applyCandidateTheme();
+        } else if (PREF_SELECTED_LANGUAGES.equals(key)) {
             mLanguageSwitcher.loadLocales(sharedPreferences);
             mRefreshKeyboardRequired = true;
         } else if (PREF_RECORRECTION_ENABLED.equals(key)) {
@@ -2969,7 +3267,16 @@ public class LatinIME extends InputMethodService implements
             handleClose();
         } else if (action.equals("settings")) {
             launchSettings();
+        } else if (action.equals("toggle_pinyin")) {
+            boolean enabled = !mPinyinMode;
+            applyPinyinMode(enabled);
+            PreferenceManager.getDefaultSharedPreferences(this).edit()
+                    .putBoolean(PREF_PINYIN_MODE, enabled).apply();
         } else if (action.equals("suggestions")) {
+            if (isPinyinActive()) {
+                showPinyinCandidates();
+                return true;
+            }
             if (mSuggestionForceOn) {
                 mSuggestionForceOn = false;
                 mSuggestionForceOff = true;
@@ -3242,7 +3549,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     /* package */void promoteToUserDictionary(String word, int frequency) {
-        if (mNoPersonalizedLearning || mPasswordText || !mPredictionOnForMode
+        if (mProhibitLearning || isPinyinActive() || mNoPersonalizedLearning || mPasswordText || !mPredictionOnForMode
                 || mUserDictionary.isValidWord(word))
             return;
         mUserDictionary.addWord(word, frequency);
@@ -3308,6 +3615,7 @@ public class LatinIME extends InputMethodService implements
         mAutoCapPref = sp.getBoolean(PREF_AUTO_CAP, getResources().getBoolean(
                 R.bool.default_auto_cap));
         mQuickFixes = sp.getBoolean(PREF_QUICK_FIXES, true);
+        mProhibitLearning = sp.getBoolean(PREF_NO_PERSONALIZED_LEARNING, true);
 
         mShowSuggestions = sp.getBoolean(PREF_SHOW_SUGGESTIONS, mResources
                 .getBoolean(R.bool.default_suggestions));

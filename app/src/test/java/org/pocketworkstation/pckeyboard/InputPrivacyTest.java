@@ -6,6 +6,29 @@ import android.view.inputmethod.EditorInfo;
 import org.junit.Test;
 
 public class InputPrivacyTest {
+    @Test public void globalSwitchCanOnlyRestrictLearning() {
+        assertFalse(InputPrivacy.allowsLearning(InputType.TYPE_CLASS_TEXT, 0, true));
+        assertTrue(InputPrivacy.allowsLearning(InputType.TYPE_CLASS_TEXT, 0, false));
+        assertFalse(InputPrivacy.allowsLearning(InputType.TYPE_CLASS_TEXT,
+                EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING, false));
+        assertFalse(InputPrivacy.allowsLearning(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_PASSWORD, 0, false));
+    }
+
+    @Test public void pinyinConversionDoesNotOverridePasswordOrStructuredFields() {
+        assertTrue(InputPrivacy.allowsPinyin(InputType.TYPE_CLASS_TEXT));
+        assertTrue(InputPrivacy.allowsPinyin(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
+        for (int variation : new int[]{InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_URI, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS}) {
+            assertFalse(InputPrivacy.allowsPinyin(InputType.TYPE_CLASS_TEXT | variation));
+        }
+        assertFalse(InputPrivacy.allowsPinyin(InputType.TYPE_CLASS_NUMBER));
+        assertFalse(InputPrivacy.allowsPinyin(0));
+    }
+
     @Test public void ordinaryTextAllowsLearning() {
         assertTrue(InputPrivacy.allowsLearning(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE));
     }

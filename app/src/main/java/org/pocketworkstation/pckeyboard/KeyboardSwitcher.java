@@ -72,6 +72,12 @@ public class KeyboardSwitcher implements
         /* 5 */ R.layout.input_material_light,
         /* 6 */ R.layout.input_ics_darker,
         /* 7 */ R.layout.input_material_black,
+        R.layout.input_soft_lilac,
+        R.layout.input_graphite,
+        R.layout.input_cream,
+        R.layout.input_mint,
+        R.layout.input_sea_salt,
+        R.layout.input_neon_purple,
     };
 
     // Tables which contains resource ids for each character theme color
@@ -155,8 +161,7 @@ public class KeyboardSwitcher implements
 
         final SharedPreferences prefs = PreferenceManager
                 .getDefaultSharedPreferences(ims);
-        sInstance.mLayoutId = Integer.valueOf(prefs.getString(
-                PREF_KEYBOARD_LAYOUT, DEFAULT_LAYOUT_ID));
+        sInstance.mLayoutId = KeyboardTheme.current(ims);
 
         sInstance.updateSettingsKeyState(prefs);
         prefs.registerOnSharedPreferenceChangeListener(sInstance);
@@ -615,10 +620,12 @@ public class KeyboardSwitcher implements
 
     private void changeLatinKeyboardView(int newLayout, boolean forceReset) {
         if (mLayoutId != newLayout || mInputView == null || forceReset) {
+            Keyboard previousKeyboard = mInputView == null ? null : mInputView.getKeyboard();
+            int previousShift = mInputView == null ? 0 : mInputView.getShiftState();
             if (mInputView != null) {
                 mInputView.closing();
             }
-            if (THEMES.length <= newLayout) {
+            if (newLayout < 0 || THEMES.length <= newLayout) {
                 newLayout = Integer.valueOf(DEFAULT_LAYOUT_ID);
             }
 
@@ -641,6 +648,10 @@ public class KeyboardSwitcher implements
             mInputView.setExtensionLayoutResId(THEMES[newLayout]);
             mInputView.setOnKeyboardActionListener(mInputMethodService);
             mInputView.setPadding(0, 0, 0, 0);
+            if (previousKeyboard != null) {
+                mInputView.setKeyboard(previousKeyboard);
+                mInputView.setShiftState(previousShift);
+            }
             mLayoutId = newLayout;
         }
         mInputMethodService.mHandler.post(new Runnable() {
@@ -656,8 +667,7 @@ public class KeyboardSwitcher implements
     public void onSharedPreferenceChanged(SharedPreferences sharedPreferences,
             String key) {
         if (PREF_KEYBOARD_LAYOUT.equals(key)) {
-            changeLatinKeyboardView(Integer.valueOf(sharedPreferences
-                    .getString(key, DEFAULT_LAYOUT_ID)), true);
+            changeLatinKeyboardView(KeyboardTheme.current(mInputMethodService), true);
         } else if (LatinIMESettings.PREF_SETTINGS_KEY.equals(key)) {
             updateSettingsKeyState(sharedPreferences);
             recreateInputView();

@@ -4,6 +4,21 @@ import android.text.InputType;
 import android.view.inputmethod.EditorInfo;
 
 final class InputPrivacy {
+    static boolean allowsLearning(int inputType, int imeOptions, boolean prohibitLearning) {
+        return !prohibitLearning && allowsLearning(inputType, imeOptions);
+    }
+
+    static boolean allowsPinyin(int inputType) {
+        if ((inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return false;
+        int variation = inputType & InputType.TYPE_MASK_VARIATION;
+        return variation != InputType.TYPE_TEXT_VARIATION_PASSWORD
+                && variation != InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                && variation != InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+                && variation != InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                && variation != InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+                && variation != InputType.TYPE_TEXT_VARIATION_URI;
+    }
+
     static boolean allowsLearning(int inputType, int imeOptions) {
         if ((imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
                 || (inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT

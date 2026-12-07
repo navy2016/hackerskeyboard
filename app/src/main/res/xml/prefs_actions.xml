@@ -17,6 +17,13 @@
     android:key="prefs_actions"
     android:title="@string/pref_screen_actions_title" >
 
+    <CheckBoxPreference
+        android:key="pref_pinyin_mode"
+        android:title="@string/pref_pinyin_mode_title"
+        android:summary="@string/pref_pinyin_mode_summary"
+        android:persistent="true"
+        android:defaultValue="false" />
+
     <PreferenceCategory
         android:key="swipe_actions"
         android:title="@string/title_swipe_gestures" >

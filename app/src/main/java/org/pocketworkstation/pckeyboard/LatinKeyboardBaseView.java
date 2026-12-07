@@ -178,6 +178,7 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
     private float mKeyTextSize;
     private float mLabelScale = 1.0f;
     private int mKeyTextColor;
+    private final int mThemeId;
     private int mKeyHintColor;
     private int mKeyCursorColor;
     private boolean mInvertSymbols;
@@ -481,6 +482,7 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
 
     public LatinKeyboardBaseView(Context context, AttributeSet attrs, int defStyle) {
         super(context, attrs, defStyle);
+        mThemeId = KeyboardTheme.current(context);
 
         if (!isInEditMode())
             Log.i(TAG, "Creating new LatinKeyboardBaseView " + this);
@@ -1233,8 +1235,15 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
         // Should not draw hint icon in key preview
         Drawable icon = key.icon;
         if (icon != null && !shouldDrawLabelAndIcon(key)) {
-            mPreviewText.setCompoundDrawables(null, null, null,
-                    key.iconPreview != null ? key.iconPreview : icon);
+            Drawable previewIcon = key.iconPreview != null ? key.iconPreview : icon;
+            if (KeyboardTheme.isModern(mThemeId) && previewIcon.getConstantState() != null) {
+                Drawable tintedIcon = previewIcon.getConstantState().newDrawable(getResources())
+                        .mutate();
+                tintedIcon.setBounds(previewIcon.getBounds());
+                tintedIcon.setColorFilter(mKeyTextColor, PorterDuff.Mode.SRC_IN);
+                previewIcon = tintedIcon;
+            }
+            mPreviewText.setCompoundDrawables(null, null, null, previewIcon);
             mPreviewText.setText(null);
         } else {
             mPreviewText.setCompoundDrawables(null, null, null, null);
@@ -1275,7 +1284,8 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
         // Retrieve and cache the popup keyboard if any.
         boolean hasPopup = (getLongPressKeyboard(key) != null);
         // Set background manually, the StateListDrawable doesn't work.
-        mPreviewText.setBackgroundDrawable(getResources().getDrawable(hasPopup ? R.drawable.keyboard_key_feedback_more_background : R.drawable.keyboard_key_feedback_background));
+        mPreviewText.setBackgroundDrawable(
+                KeyboardTheme.previewBackground(getContext(), mThemeId, hasPopup));
         popupPreviewX += mOffsetInWindow[0];
         popupPreviewY += mOffsetInWindow[1];
 

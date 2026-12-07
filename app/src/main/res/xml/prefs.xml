@@ -237,6 +237,13 @@
             android:key="prediction_settings">
 
         <CheckBoxPreference
+            android:key="pref_no_personalized_learning"
+            android:title="@string/pref_no_personalized_learning_title"
+            android:summary="@string/pref_no_personalized_learning_summary"
+            android:persistent="true"
+            android:defaultValue="true" />
+
+        <CheckBoxPreference
             android:key="quick_fixes"
             android:title="@string/quick_fixes"
             android:summary="@string/quick_fixes_summary"

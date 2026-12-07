@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="KeyboardThemeSoftLilac" parent="LatinKeyboardBaseView">
+        <item name="android:background">@color/theme_soft_lilac_background</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_soft_lilac</item>
+        <item name="keyTextColor">@color/theme_soft_lilac_text</item>
+        <item name="keyHintColor">@color/theme_soft_lilac_secondary</item>
+        <item name="keyCursorColor">@color/theme_soft_lilac_accent</item>
+        <item name="keyPreviewLayout">@layout/key_preview_soft_lilac</item>
+        <item name="popupLayout">@layout/input_popup_soft_lilac</item>
+        <item name="recolorSymbols">true</item>
+        <item name="shadowRadius">0</item>
+        <item name="shadowColor">@android:color/transparent</item>
+    </style>
+    <style name="KeyboardThemeGraphite" parent="LatinKeyboardBaseView">
+        <item name="android:background">@color/theme_graphite_background</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_graphite</item>
+        <item name="keyTextColor">@color/theme_graphite_text</item>
+        <item name="keyHintColor">@color/theme_graphite_secondary</item>
+        <item name="keyCursorColor">@color/theme_graphite_accent</item>
+        <item name="keyPreviewLayout">@layout/key_preview_graphite</item>
+        <item name="popupLayout">@layout/input_popup_graphite</item>
+        <item name="recolorSymbols">true</item>
+        <item name="shadowRadius">0</item>
+        <item name="shadowColor">@android:color/transparent</item>
+    </style>
+    <style name="KeyboardThemeCream" parent="LatinKeyboardBaseView">
+        <item name="android:background">@color/theme_cream_background</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_cream</item>
+        <item name="keyTextColor">@color/theme_cream_text</item>
+        <item name="keyHintColor">@color/theme_cream_secondary</item>
+        <item name="keyCursorColor">@color/theme_cream_accent</item>
+        <item name="keyPreviewLayout">@layout/key_preview_cream</item>
+        <item name="popupLayout">@layout/input_popup_cream</item>
+        <item name="recolorSymbols">true</item>
+        <item name="shadowRadius">0</item>
+        <item name="shadowColor">@android:color/transparent</item>
+    </style>
+    <style name="KeyboardThemeMint" parent="LatinKeyboardBaseView">
+        <item name="android:background">@color/theme_mint_background</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_mint</item>
+        <item name="keyTextColor">@color/theme_mint_text</item>
+        <item name="keyHintColor">@color/theme_mint_secondary</item>
+        <item name="keyCursorColor">@color/theme_mint_accent</item>
+        <item name="keyPreviewLayout">@layout/key_preview_mint</item>
+        <item name="popupLayout">@layout/input_popup_mint</item>
+        <item name="recolorSymbols">true</item>
+        <item name="shadowRadius">0</item>
+        <item name="shadowColor">@android:color/transparent</item>
+    </style>
+    <style name="KeyboardThemeSeaSalt" parent="LatinKeyboardBaseView">
+        <item name="android:background">@color/theme_sea_salt_background</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_sea_salt</item>
+        <item name="keyTextColor">@color/theme_sea_salt_text</item>
+        <item name="keyHintColor">@color/theme_sea_salt_secondary</item>
+        <item name="keyCursorColor">@color/theme_sea_salt_accent</item>
+        <item name="keyPreviewLayout">@layout/key_preview_sea_salt</item>
+        <item name="popupLayout">@layout/input_popup_sea_salt</item>
+        <item name="recolorSymbols">true</item>
+        <item name="shadowRadius">0</item>
+        <item name="shadowColor">@android:color/transparent</item>
+    </style>
+    <style name="KeyboardThemeNeonPurple" parent="LatinKeyboardBaseView">
+        <item name="android:background">@color/theme_neon_purple_background</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_neon_purple</item>
+        <item name="keyTextColor">@color/theme_neon_purple_text</item>
+        <item name="keyHintColor">@color/theme_neon_purple_secondary</item>
+        <item name="keyCursorColor">@color/theme_neon_purple_accent</item>
+        <item name="keyPreviewLayout">@layout/key_preview_neon_purple</item>
+        <item name="popupLayout">@layout/input_popup_neon_purple</item>
+        <item name="recolorSymbols">true</item>
+        <item name="shadowRadius">0</item>
+        <item name="shadowColor">@android:color/transparent</item>
+    </style>
+</resources>

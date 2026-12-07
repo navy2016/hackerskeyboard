@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<org.pocketworkstation.pckeyboard.LatinKeyboardView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/KeyboardThemeSoftLilac"
+    android:id="@+id/LatinkeyboardBaseView"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_alignParentBottom="true"
+    android:paddingBottom="@dimen/keyboard_bottom_padding"
+    android:fitsSystemWindows="true" />

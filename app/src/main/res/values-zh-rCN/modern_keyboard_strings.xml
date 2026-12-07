@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_no_personalized_learning_title">禁止个性化学习</string>
+    <string name="pref_no_personalized_learning_summary">不自动保存输入词语。关闭后仍遵守密码框及应用的隐私要求。</string>
+    <string name="pref_pinyin_mode_title">使用拼音输入</string>
+    <string name="pref_pinyin_mode_summary">在本键盘内输入中文；也可把切换拼音／英文绑定到手势或音量键</string>
+    <string name="swipe_toggle_pinyin">切换拼音／英文</string>
+    <string name="pinyin_mode_enabled">拼音输入</string>
+    <string name="pinyin_mode_disabled">英文输入</string>
+    <string name="pinyin_loading">拼音词库正在加载，完成后自动启用拼音</string>
+    <string name="pinyin_unavailable">拼音词库加载失败，仍使用英文输入</string>
+    <string name="pinyin_previous_page">上一页</string>
+    <string name="pinyin_next_page">下一页</string>
+    <string name="layout_soft_lilac">柔紫</string>
+    <string name="layout_graphite">石墨暗黑</string>
+    <string name="layout_cream">奶油白</string>
+    <string name="layout_mint">薄荷绿</string>
+    <string name="layout_sea_salt">海盐蓝</string>
+    <string name="layout_neon_purple">霓虹紫</string>
+</resources>
