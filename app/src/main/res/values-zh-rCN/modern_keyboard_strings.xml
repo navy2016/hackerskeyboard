@@ -2,12 +2,13 @@
 <resources>
     <string name="pref_no_personalized_learning_title">禁止个性化学习</string>
     <string name="pref_no_personalized_learning_summary">不自动保存输入词语。关闭后仍遵守密码框及应用的隐私要求。</string>
-    <string name="pref_pinyin_mode_title">使用拼音输入</string>
-    <string name="pref_pinyin_mode_summary">在本键盘内输入中文；也可把切换拼音／英文绑定到手势或音量键</string>
+    <string name="pref_pinyin_mode_title">启用内置拼音</string>
+    <string name="pref_pinyin_mode_summary">启用后默认仍为英文，通过已绑定的手势或音量键切换英文／拼音。关闭后仅使用英文。</string>
     <string name="swipe_toggle_pinyin">切换拼音／英文</string>
     <string name="pinyin_mode_enabled">拼音输入</string>
     <string name="pinyin_mode_disabled">英文输入</string>
     <string name="pinyin_loading">拼音词库正在加载，完成后自动启用拼音</string>
+    <string name="pinyin_enable_first">请先在“手势与按键操作”中启用内置拼音</string>
     <string name="pinyin_unavailable">拼音词库加载失败，仍使用英文输入</string>
     <string name="pinyin_previous_page">上一页</string>
     <string name="pinyin_next_page">下一页</string>

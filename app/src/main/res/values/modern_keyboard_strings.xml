@@ -2,12 +2,13 @@
 <resources>
     <string name="pref_no_personalized_learning_title">Disable personalized learning</string>
     <string name="pref_no_personalized_learning_summary">Do not automatically save typed words. When disabled, password fields and app privacy requests are still respected.</string>
-    <string name="pref_pinyin_mode_title">Use Pinyin input</string>
-    <string name="pref_pinyin_mode_summary">Type Chinese in this keyboard; you can also assign Pinyin / English switching to gestures or volume keys.</string>
+    <string name="pref_pinyin_mode_title">Enable built-in Pinyin</string>
+    <string name="pref_pinyin_mode_summary">Enable offline Pinyin while keeping English as the default. Use an assigned gesture or volume key to switch between English and Pinyin.</string>
     <string name="swipe_toggle_pinyin">Toggle Pinyin / English</string>
     <string name="pinyin_mode_enabled">Pinyin input</string>
     <string name="pinyin_mode_disabled">English input</string>
     <string name="pinyin_loading">The Pinyin dictionary is loading. Pinyin will activate automatically when ready.</string>
+    <string name="pinyin_enable_first">Enable built-in Pinyin in Gesture and key actions first.</string>
     <string name="pinyin_unavailable">The Pinyin dictionary could not be loaded. English input remains active.</string>
     <string name="pinyin_previous_page">Previous page</string>
     <string name="pinyin_next_page">Next page</string>

@@ -206,6 +206,7 @@ public class LatinIME extends InputMethodService implements
     private boolean mPasswordText;
     private boolean mNoPersonalizedLearning = true;
     private boolean mProhibitLearning = true;
+    private boolean mPinyinEnabled;
     private boolean mPinyinMode;
     private boolean mPinyinEditorAllowed;
     private boolean mPinyinLoading;
@@ -381,8 +382,9 @@ public class LatinIME extends InputMethodService implements
         final SharedPreferences prefs = PreferenceManager
                 .getDefaultSharedPreferences(this);
         mProhibitLearning = prefs.getBoolean(PREF_NO_PERSONALIZED_LEARNING, true);
-        mPinyinMode = prefs.getBoolean(PREF_PINYIN_MODE, false);
-        if (mPinyinMode) loadPinyinEngine();
+        mPinyinEnabled = prefs.getBoolean(PREF_PINYIN_MODE, false);
+        mPinyinMode = false;
+        if (mPinyinEnabled) loadPinyinEngine();
         mLanguageSwitcher = new LanguageSwitcher(this);
         mLanguageSwitcher.loadLocales(prefs);
         mKeyboardSwitcher = KeyboardSwitcher.getInstance();
@@ -1869,7 +1871,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     private boolean isPinyinActive() {
-        return mPinyinMode && mPinyinEngine != null && mPinyinEditorAllowed;
+        return mPinyinEnabled && mPinyinMode && mPinyinEngine != null && mPinyinEditorAllowed;
     }
 
     private void loadPinyinEngine() {
@@ -1899,8 +1901,6 @@ public class LatinIME extends InputMethodService implements
                     }
                 } else if (mPinyinMode) {
                     mPinyinMode = false;
-                    PreferenceManager.getDefaultSharedPreferences(this).edit()
-                            .putBoolean(PREF_PINYIN_MODE, false).apply();
                     Toast.makeText(this, R.string.pinyin_unavailable, Toast.LENGTH_LONG).show();
                 }
             });
@@ -1908,6 +1908,10 @@ public class LatinIME extends InputMethodService implements
     }
 
     private void applyPinyinMode(boolean enabled) {
+        if (enabled && !mPinyinEnabled) {
+            Toast.makeText(this, R.string.pinyin_enable_first, Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (mPinyinMode == enabled) return;
         finishPinyinRaw();
         if (mPredicting) commitTyped(getCurrentInputConnection(), true);
@@ -3172,7 +3176,9 @@ public class LatinIME extends InputMethodService implements
             mNoPersonalizedLearning = editor == null || !InputPrivacy.allowsLearning(
                     editor.inputType, editor.imeOptions, mProhibitLearning);
         } else if (PREF_PINYIN_MODE.equals(key)) {
-            applyPinyinMode(sharedPreferences.getBoolean(key, false));
+            mPinyinEnabled = sharedPreferences.getBoolean(key, false);
+            applyPinyinMode(false);
+            if (mPinyinEnabled) loadPinyinEngine();
         } else if (KeyboardSwitcher.PREF_KEYBOARD_LAYOUT.equals(key)) {
             applyCandidateTheme();
         } else if (PREF_SELECTED_LANGUAGES.equals(key)) {
@@ -3268,10 +3274,7 @@ public class LatinIME extends InputMethodService implements
         } else if (action.equals("settings")) {
             launchSettings();
         } else if (action.equals("toggle_pinyin")) {
-            boolean enabled = !mPinyinMode;
-            applyPinyinMode(enabled);
-            PreferenceManager.getDefaultSharedPreferences(this).edit()
-                    .putBoolean(PREF_PINYIN_MODE, enabled).apply();
+            applyPinyinMode(!mPinyinMode);
         } else if (action.equals("suggestions")) {
             if (isPinyinActive()) {
                 showPinyinCandidates();
