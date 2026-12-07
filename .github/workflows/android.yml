@@ -58,6 +58,15 @@ jobs:
            SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
          run: ./gradlew :app:testReleaseUnitTest :app:assembleRelease --no-daemon
  
+       - name: Verify packaged pinyin dictionary
+         run: |
+           mkdir -p "$RUNNER_TEMP/pinyin-check"
+           javac -encoding UTF-8 -d "$RUNNER_TEMP/pinyin-check" \
+             app/src/main/java/org/pocketworkstation/pckeyboard/PinyinEngine.java \
+             tools/pinyin/PackagedDictionaryCheck.java
+           java -cp "$RUNNER_TEMP/pinyin-check" org.pocketworkstation.pckeyboard.PackagedDictionaryCheck \
+             app/build/outputs/apk/release/app-release.apk
+
        - name: Verify APK signature
          run: |
            apksigner_path=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)

@@ -12,6 +12,8 @@ Original upstream NOTICE SHA-256: b5830d96fb5a7e7e7ebcc295f352846b4b998e78fdc8f9
 
 Modified distribution: the original UTF-16 word-frequency records were converted
 into deterministic gzip-compressed UTF-8 TSV by tools/pinyin/convert_dictionary.py.
+The .pydict extension preserves gzip bytes and the asset path through Android packaging;
+AAPT otherwise removes .gz and stores decompressed data.
 Only records with the source simplified-Chinese flag 0 are retained. Syllables
 are joined with ASCII apostrophes, u-umlaut uses v, and records are sorted by
 spelling and word. Duplicate spelling/word pairs retain the highest frequency
@@ -27,9 +29,9 @@ Gzip bytes: 747773
 Gzip SHA-256: 0368f0163d77b66f5b3ed89b9a63002b5fb330c85524ddf7779546ad5a358d3c
 
 Reproduce from a downloaded local copy of the exact source above:
-python3 tools/pinyin/convert_dictionary.py rawdict_utf16_65105_freq.txt app/src/main/assets/pinyin/dictionary.tsv.gz
+python3 tools/pinyin/convert_dictionary.py rawdict_utf16_65105_freq.txt app/src/main/assets/pinyin/dictionary.pydict
 Verify without changing the existing asset:
-python3 tools/pinyin/convert_dictionary.py rawdict_utf16_65105_freq.txt app/src/main/assets/pinyin/dictionary.tsv.gz --check
+python3 tools/pinyin/convert_dictionary.py rawdict_utf16_65105_freq.txt app/src/main/assets/pinyin/dictionary.pydict --check
 
 Runtime interface: PinyinEngine.load(InputStream) owns and closes its gzip input
 stream on success or failure. Initialization belongs on a background thread.

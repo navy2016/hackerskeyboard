@@ -1878,9 +1878,9 @@ public class LatinIME extends InputMethodService implements
         new Thread(() -> {
             PinyinEngine loaded = null;
             try {
-                loaded = PinyinEngine.load(getAssets().open("pinyin/dictionary.tsv.gz"));
+                loaded = PinyinEngine.load(getAssets().open("pinyin/dictionary.pydict"));
             } catch (IOException | RuntimeException | OutOfMemoryError e) {
-                Log.w(TAG, "Offline pinyin dictionary could not be loaded");
+                Log.w(TAG, "Offline pinyin dictionary could not be loaded: " + e.getClass().getSimpleName(), e);
             }
             final PinyinEngine result = loaded;
             mHandler.post(() -> {

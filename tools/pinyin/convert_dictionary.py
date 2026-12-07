@@ -62,7 +62,7 @@ def convert(source):
 def main():
     parser = argparse.ArgumentParser(description="Convert the pinned AOSP UTF-16 dictionary offline")
     parser.add_argument("source", type=Path, help=f"Local copy of {SOURCE_URL}")
-    parser.add_argument("output", type=Path, help="dictionary.tsv.gz output path")
+    parser.add_argument("output", type=Path, help="dictionary.pydict output path (gzip bytes; avoid AAPT .gz conversion)")
     parser.add_argument("--check", action="store_true", help="Verify output without modifying it")
     args = parser.parse_args()
     compressed, payload, rows, simplified, entries = convert(args.source.read_bytes())

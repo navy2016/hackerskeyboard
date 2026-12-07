@@ -28,9 +28,9 @@ public class PinyinEngineTest {
             + "lv\t绿\t100\n";
 
     private static byte[] realAsset() throws IOException {
-        Path asset = Path.of("src/main/assets/pinyin/dictionary.tsv.gz");
+        Path asset = Path.of("src/main/assets/pinyin/dictionary.pydict");
         if (!Files.isRegularFile(asset)) {
-            asset = Path.of("app/src/main/assets/pinyin/dictionary.tsv.gz");
+            asset = Path.of("app/src/main/assets/pinyin/dictionary.pydict");
         }
         return Files.readAllBytes(asset);
     }
