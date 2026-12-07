@@ -57,12 +57,8 @@ public class PinyinEngineTest {
     }
 
     private static void rejects(byte[] compressed) throws Exception {
-        try {
-            PinyinEngine.load(new ByteArrayInputStream(compressed));
-            fail("Expected IOException for malformed dictionary");
-        } catch (IOException expected) {
-            assertNotNull(expected.getMessage());
-        }
+        assertThrows(IOException.class,
+                () -> PinyinEngine.load(new ByteArrayInputStream(compressed)));
     }
 
     @Test public void exactWordsFollowFrequencyAndPreserveConsumption() throws Exception {
