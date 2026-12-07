@@ -4,6 +4,8 @@
     <string name="popup_comma_summary">Up to 13 symbols in your order. The first cell opens text tools. Two rows, up to 7 cells each. Leave empty for defaults.</string>
     <string name="popup_period_title">Period long-press symbols</string>
     <string name="popup_period_summary">Up to 14 symbols in your order, from left to right and top to bottom. Two rows, up to 7 cells each. Leave empty for defaults.</string>
-    <string name="popup_symbols_dialog">Enter individual symbols without spaces. Each symbol occupies one cell; duplicates are kept. Clear the field to restore defaults.</string>
+    <string name="popup_symbols_dialog">Enter individual symbols without spaces. Each symbol occupies one cell; duplicates are kept. Pinyin uses full-width punctuation and English uses half-width punctuation for both display and output. Clear the field to restore defaults.</string>
     <string name="popup_symbols_invalid">Enter at most %1$d standalone symbols without spaces, letters or digits.</string>
+    <string name="popup_symbols_scale_title">Long-press symbol text size</string>
+    <string name="popup_symbols_scale_summary">Adjust comma and period popup text from 50% to 200%. Oversized characters are fitted inside each cell; the keyboard text size stays unchanged.</string>
 </resources>

@@ -9,6 +9,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.os.Build;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -40,6 +41,9 @@ public class TextToolsPanel extends LinearLayout {
     public interface Listener {
         void onInsert(String text);
         void onClose();
+        boolean onBeginSelection();
+        boolean onSelectionChanged(String text);
+        void onEndSelection();
     }
 
     private static boolean lastPhrases;
@@ -71,8 +75,8 @@ public class TextToolsPanel extends LinearLayout {
     private boolean[] selected;
     private FlowChips flow;
     private ScrollView selectionScroll;
-    private TextView selectionPreview;
-    private TextView insertSelection;
+    private boolean[] appliedSelection;
+    private boolean selectionLocked;
 
     public TextToolsPanel(Context context, Listener listener, boolean allowClipboardCapture) {
         super(context);
@@ -104,12 +108,16 @@ public class TextToolsPanel extends LinearLayout {
         if (released) return;
         saveScroll();
         released = true;
+        endSelection();
         listener = null;
         dismissPopup();
         closeReveal();
         selectionSource = null;
         segments = null;
         selected = null;
+        appliedSelection = null;
+        flow = null;
+        selectionScroll = null;
     }
 
     @Override protected void onAttachedToWindow() {
@@ -177,11 +185,13 @@ public class TextToolsPanel extends LinearLayout {
         if (released) return;
         dismissPopup();
         closeReveal();
-        selecting = false;
+        endSelection();
         selectionSource = null;
         segments = null;
         selected = null;
+        appliedSelection = null;
         flow = null;
+        selectionScroll = null;
         removeAllViews();
         int generation = ++renderGeneration;
         LinearLayout header = row();
@@ -318,10 +328,12 @@ public class TextToolsPanel extends LinearLayout {
     private void showCardMenu(CardData data) {
         closeReveal();
         LinearLayout menu = menu();
-        menu.addView(menuAction(data.id > 0 ? R.string.text_tools_edit
-                : R.string.text_tools_add_to_phrases, () -> primaryAction(data)));
-        menu.addView(menuAction(R.string.text_tools_select_words, () -> showSelection(data.text)));
-        menu.addView(menuAction(R.string.text_tools_delete, () -> delete(data)));
+        menu.setOrientation(HORIZONTAL);
+        menu.setPadding(dp(4), dp(4), dp(4), dp(4));
+        menu.addView(menuIcon(data.id > 0 ? 5 : 4, data.id > 0 ? R.string.text_tools_edit
+                : R.string.text_tools_add_to_phrases, () -> primaryAction(data)), square());
+        menu.addView(menuIcon(6, R.string.text_tools_select_words, () -> showSelection(data.text)), square());
+        menu.addView(menuIcon(7, R.string.text_tools_delete, () -> delete(data)), square());
         showPopup(menu, false);
     }
 
@@ -387,8 +399,18 @@ public class TextToolsPanel extends LinearLayout {
             runnable.run();
         });
         item.setGravity(Gravity.CENTER_VERTICAL);
-        item.setPadding(dp(16), dp(8), dp(16), dp(8));
+        item.setPadding(dp(12), 0, dp(12), 0);
+        item.setSingleLine(true);
+        item.setEllipsize(TextUtils.TruncateAt.END);
+        item.setHeight(dp(48));
         return item;
+    }
+
+    private View menuIcon(int type, int resource, Runnable runnable) {
+        return icon(type, resource, () -> {
+            dismissPopup();
+            runnable.run();
+        });
     }
 
     private void showPopup(LinearLayout content, boolean centered) {
@@ -397,7 +419,12 @@ public class TextToolsPanel extends LinearLayout {
         ScrollView scroll = new ScrollView(getContext());
         scroll.setFillViewport(false);
         scroll.addView(content);
-        int width = Math.min(dp(centered ? 344 : 264), Math.max(dp(160), getWidth() - dp(24)));
+        content.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        int desiredWidth = centered ? dp(344) : content.getOrientation() == HORIZONTAL
+                ? content.getMeasuredWidth() : Math.max(dp(176), content.getMeasuredWidth());
+        if (!centered) desiredWidth = Math.min(dp(240), desiredWidth);
+        int width = Math.min(desiredWidth, Math.max(dp(48), getWidth() - dp(24)));
         content.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
         int height = Math.min(content.getMeasuredHeight(), Math.max(dp(48), getHeight() - dp(16)));
@@ -429,7 +456,18 @@ public class TextToolsPanel extends LinearLayout {
         if (window != null) window.dismiss();
     }
 
+    private void endSelection() {
+        if (!selecting) return;
+        selecting = false;
+        if (listener != null) listener.onEndSelection();
+    }
+
     private void showSelection(String source) {
+        if (!active() || selecting) return;
+        if (!listener.onBeginSelection()) {
+            Toast.makeText(getContext(), R.string.text_tools_selection_unavailable, Toast.LENGTH_SHORT).show();
+            return;
+        }
         saveScroll();
         closeReveal();
         dismissPopup();
@@ -438,6 +476,8 @@ public class TextToolsPanel extends LinearLayout {
         selectionSource = source;
         segments = TextSegments.split(source);
         selected = new boolean[segments.size()];
+        appliedSelection = selected.clone();
+        selectionLocked = false;
         removeAllViews();
         LinearLayout header = row();
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -446,23 +486,17 @@ public class TextToolsPanel extends LinearLayout {
         title.setGravity(Gravity.CENTER);
         header.addView(title, new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
         header.addView(new View(getContext()), square());
-        addView(header, new LayoutParams(LayoutParams.MATCH_PARENT, dp(52)));
-        LinearLayout selectionActions = row();
-        TextView all = action(R.string.text_tools_select_all, () -> selectAll(true));
-        TextView none = action(R.string.text_tools_deselect_all, () -> selectAll(false));
-        selectionActions.addView(all, weighted());
-        selectionActions.addView(none, weighted());
-        addView(selectionActions);
+        addView(header, new LayoutParams(LayoutParams.MATCH_PARENT, dp(48)));
         selectionScroll = new ScrollView(getContext());
         selectionScroll.setFillViewport(true);
         selectionScroll.setBackground(shape(surface, 20));
         flow = new FlowChips();
-        flow.setPadding(dp(10), dp(10), dp(10), dp(10));
+        flow.setPadding(dp(6), dp(4), dp(6), dp(4));
         for (int i = 0; i < segments.size(); i++) {
             final int index = i;
             TextView chip = chip(segments.get(i).text(source));
             chip.setOnClickListener(view -> {
-                if (!active() || selected == null) return;
+                if (!active() || selected == null || selectionLocked) return;
                 selected[index] = !selected[index];
                 updateSelection();
             });
@@ -479,49 +513,34 @@ public class TextToolsPanel extends LinearLayout {
         }
         selectionScroll.addView(flow, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         LayoutParams selectParams = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
-        selectParams.setMargins(dp(2), 0, dp(2), dp(8));
+        selectParams.setMargins(dp(2), 0, dp(2), 0);
         addView(selectionScroll, selectParams);
-        LinearLayout footer = row();
-        footer.setGravity(Gravity.CENTER_VERTICAL);
-        selectionPreview = label("", 15);
-        selectionPreview.setMaxLines(2);
-        selectionPreview.setEllipsize(TextUtils.TruncateAt.END);
-        selectionPreview.setPadding(dp(12), 0, dp(12), 0);
-        selectionPreview.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
-        footer.addView(selectionPreview, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
-        insertSelection = action(R.string.text_tools_insert_selection, () -> {
-            String text = TextSegments.selectedText(selectionSource, segments, selected);
-            if (!text.isEmpty()) listener.onInsert(text);
-        });
-        insertSelection.setBackground(shape(accent, 16));
-        insertSelection.setTextColor(background == Color.rgb(239, 240, 242) ? Color.WHITE : Color.rgb(17, 36, 28));
-        footer.addView(insertSelection, new LayoutParams(dp(88), dp(48)));
-        addView(footer, new LayoutParams(LayoutParams.MATCH_PARENT, dp(56)));
-        updateSelection();
-    }
-
-    private void selectAll(boolean value) {
-        if (selected == null) return;
-        Arrays.fill(selected, value);
         updateSelection();
     }
 
     private void updateSelection() {
-        if (selected == null || flow == null) return;
+        if (selected == null || flow == null || selectionLocked || !active()) return;
+        if (!Arrays.equals(selected, appliedSelection)) {
+            boolean applied = listener.onSelectionChanged(
+                    TextSegments.selectedText(selectionSource, segments, selected));
+            if (released || selected == null || flow == null) return;
+            if (applied) {
+                appliedSelection = selected.clone();
+            } else {
+                selected = appliedSelection.clone();
+                selectionLocked = true;
+                Toast.makeText(getContext(), R.string.text_tools_selection_changed, Toast.LENGTH_LONG).show();
+            }
+        }
         for (int i = 0; i < selected.length; i++) {
             TextView chip = (TextView) flow.getChildAt(i);
             chip.setSelected(selected[i]);
             chip.setTextColor(selected[i] ? accent : foreground);
             GradientDrawable drawable = shape(selected[i] ? selectionColor : chipColor, 12);
             if (selected[i]) drawable.setStroke(dp(1), accent);
-            chip.setBackground(drawable);
+            chip.setBackground(new InsetDrawable(drawable, 0, dp(2), 0, dp(2)));
+            chip.setEnabled(!selectionLocked);
         }
-        String text = TextSegments.selectedText(selectionSource, segments, selected);
-        selectionPreview.setText(text.isEmpty() ? getContext().getString(R.string.text_tools_selection_empty) : text);
-        selectionPreview.setContentDescription(getContext().getString(R.string.text_tools_selection_preview,
-                text.isEmpty() ? getContext().getString(R.string.text_tools_selection_empty) : text));
-        insertSelection.setEnabled(!text.isEmpty());
-        insertSelection.setAlpha(text.isEmpty() ? 0.4f : 1f);
     }
 
     private void edit(long id) {
@@ -587,6 +606,14 @@ public class TextToolsPanel extends LinearLayout {
         IconView icon = new IconView(type);
         icon.setContentDescription(getContext().getString(description));
         icon.setFocusable(true);
+        if (Build.VERSION.SDK_INT >= 26) {
+            icon.setTooltipText(getContext().getString(description));
+        } else {
+            icon.setOnLongClickListener(view -> {
+                if (active()) Toast.makeText(getContext(), description, Toast.LENGTH_SHORT).show();
+                return true;
+            });
+        }
         icon.setOnClickListener(view -> {
             if (active()) runnable.run();
         });
@@ -601,8 +628,8 @@ public class TextToolsPanel extends LinearLayout {
         chip.setMaxWidth(dp(260));
         chip.setMinWidth(dp(40));
         chip.setMinHeight(dp(48));
-        chip.setPadding(dp(12), dp(8), dp(12), dp(8));
-        chip.setBackground(shape(chipColor, 12));
+        chip.setPadding(dp(8), dp(4), dp(8), dp(4));
+        chip.setBackground(new InsetDrawable(shape(chipColor, 12), 0, dp(2), 0, dp(2)));
         chip.setContentDescription(text);
         chip.setFocusable(true);
         return chip;
@@ -684,7 +711,7 @@ public class TextToolsPanel extends LinearLayout {
             operations = row();
             operations.setGravity(Gravity.CENTER_VERTICAL);
             operations.setBackground(shape(chipColor, 18));
-            FrameLayout.LayoutParams operationParams = new FrameLayout.LayoutParams(dp(252), LayoutParams.MATCH_PARENT, Gravity.RIGHT);
+            FrameLayout.LayoutParams operationParams = new FrameLayout.LayoutParams(dp(144), LayoutParams.MATCH_PARENT, Gravity.RIGHT);
             addView(operations, operationParams);
             front = new LinearLayout(getContext());
             front.setOrientation(VERTICAL);
@@ -702,6 +729,10 @@ public class TextToolsPanel extends LinearLayout {
                 if (!active()) return;
                 if (opened) closeReveal();
                 else listener.onInsert(data.text);
+            });
+            body.setOnLongClickListener(view -> {
+                if (active()) showSelection(data.text);
+                return true;
             });
             headline.addView(body, new LinearLayout.LayoutParams(0, dp(48), 1));
             headline.addView(icon(2, R.string.text_tools_card_more, () -> showCardMenu(data)), square());
@@ -724,11 +755,12 @@ public class TextToolsPanel extends LinearLayout {
             body.setText(card.text);
             body.setContentDescription(getContext().getString(R.string.text_tools_insert_card, card.text));
             operations.removeAllViews();
-            operations.addView(action(card.id > 0 ? R.string.text_tools_edit : R.string.text_tools_add_to_phrases,
-                    () -> primaryAction(data)), weighted());
-            operations.addView(action(R.string.text_tools_select_words,
-                    () -> showSelection(data.text)), weighted());
-            operations.addView(action(R.string.text_tools_delete, () -> delete(data)), weighted());
+            operations.addView(icon(card.id > 0 ? 5 : 4,
+                    card.id > 0 ? R.string.text_tools_edit : R.string.text_tools_add_to_phrases,
+                    () -> primaryAction(data)), square());
+            operations.addView(icon(6, R.string.text_tools_select_words,
+                    () -> showSelection(data.text)), square());
+            operations.addView(icon(7, R.string.text_tools_delete, () -> delete(data)), square());
             chips.removeAllViews();
             List<TextSegments.Segment> pieces = TextSegments.split(card.text);
             boolean showChips = pieces.size() > 1;
@@ -740,6 +772,10 @@ public class TextToolsPanel extends LinearLayout {
                 TextView chip = chip(text);
                 chip.setOnClickListener(view -> {
                     if (active()) listener.onInsert(text);
+                });
+                chip.setOnLongClickListener(view -> {
+                    if (active()) showSelection(data.text);
+                    return true;
                 });
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(48));
                 params.setMargins(0, 0, dp(6), 0);
@@ -757,7 +793,7 @@ public class TextToolsPanel extends LinearLayout {
         }
 
         private int revealWidth() {
-            return Math.min(dp(252), Math.max(dp(144), getWidth() - dp(48)));
+            return dp(144);
         }
 
         @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
@@ -839,11 +875,11 @@ public class TextToolsPanel extends LinearLayout {
                 child.measure(MeasureSpec.makeMeasureSpec(usable, MeasureSpec.AT_MOST),
                         MeasureSpec.makeMeasureSpec(dp(48), MeasureSpec.EXACTLY));
                 if (x > 0 && x + child.getMeasuredWidth() > usable) {
-                    y += rowHeight + dp(8);
+                    y += rowHeight;
                     x = 0;
                     rowHeight = 0;
                 }
-                x += child.getMeasuredWidth() + dp(8);
+                x += child.getMeasuredWidth() + dp(4);
                 rowHeight = Math.max(rowHeight, child.getMeasuredHeight());
             }
             setMeasuredDimension(width, resolveSize(y + rowHeight + getPaddingBottom(), heightSpec));
@@ -856,12 +892,12 @@ public class TextToolsPanel extends LinearLayout {
             for (int i = 0; i < getChildCount(); i++) {
                 View child = getChildAt(i);
                 if (x > getPaddingLeft() && x + child.getMeasuredWidth() > getWidth() - getPaddingRight()) {
-                    y += rowHeight + dp(8);
+                    y += rowHeight;
                     x = getPaddingLeft();
                     rowHeight = 0;
                 }
                 child.layout(x, y, x + child.getMeasuredWidth(), y + child.getMeasuredHeight());
-                x += child.getMeasuredWidth() + dp(8);
+                x += child.getMeasuredWidth() + dp(4);
                 rowHeight = Math.max(rowHeight, child.getMeasuredHeight());
             }
         }
@@ -876,7 +912,7 @@ public class TextToolsPanel extends LinearLayout {
         }
 
         @Override public boolean onInterceptTouchEvent(MotionEvent event) {
-            if (!active() || selected == null) return false;
+            if (!active() || selected == null || selectionLocked) return false;
             if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                 anchor = hit(event.getX(), event.getY());
                 focus = -1;
@@ -899,6 +935,13 @@ public class TextToolsPanel extends LinearLayout {
 
         @Override public boolean onTouchEvent(MotionEvent event) {
             if (!dragging || !active() || selected == null) return false;
+            if (selectionLocked) {
+                dragging = false;
+                anchor = -1;
+                beforeDrag = null;
+                getParent().requestDisallowInterceptTouchEvent(false);
+                return true;
+            }
             if (event.getActionMasked() == MotionEvent.ACTION_MOVE
                     || event.getActionMasked() == MotionEvent.ACTION_UP) {
                 int target = hit(event.getX(), event.getY());
@@ -906,8 +949,9 @@ public class TextToolsPanel extends LinearLayout {
                     focus = target;
                     selected = TextSegments.range(segments.size(), anchor, focus);
                     updateSelection();
+                    if (released || selectionScroll == null) return true;
                 }
-                if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                if (!selectionLocked && event.getActionMasked() == MotionEvent.ACTION_MOVE) {
                     float visibleY = event.getY() - selectionScroll.getScrollY();
                     if (visibleY < dp(24)) selectionScroll.scrollBy(0, -dp(12));
                     else if (visibleY > selectionScroll.getHeight() - dp(24)) selectionScroll.scrollBy(0, dp(12));
@@ -953,6 +997,28 @@ public class TextToolsPanel extends LinearLayout {
             } else if (type == 3) {
                 canvas.drawLine(x + dp(3), y - dp(6), x - dp(3), y, paint);
                 canvas.drawLine(x - dp(3), y, x + dp(3), y + dp(6), paint);
+            } else if (type == 4) {
+                canvas.drawLine(x - dp(7), y, x + dp(7), y, paint);
+                canvas.drawLine(x, y - dp(7), x, y + dp(7), paint);
+            } else if (type == 5) {
+                paint.setStyle(Paint.Style.STROKE);
+                canvas.drawLine(x - dp(6), y + dp(5), x + dp(5), y - dp(6), paint);
+                canvas.drawLine(x - dp(4), y + dp(7), x + dp(7), y - dp(4), paint);
+                canvas.drawLine(x + dp(5), y - dp(6), x + dp(7), y - dp(4), paint);
+                canvas.drawLine(x - dp(6), y + dp(5), x - dp(7), y + dp(8), paint);
+                canvas.drawLine(x - dp(7), y + dp(8), x - dp(4), y + dp(7), paint);
+            } else if (type == 6) {
+                paint.setStyle(Paint.Style.STROKE);
+                canvas.drawLine(x - dp(7), y - dp(7), x - dp(7), y + dp(7), paint);
+                canvas.drawLine(x + dp(7), y - dp(7), x + dp(7), y + dp(7), paint);
+                canvas.drawLine(x - dp(3), y - dp(4), x + dp(3), y - dp(4), paint);
+                canvas.drawLine(x, y - dp(4), x, y + dp(4), paint);
+                canvas.drawLine(x - dp(3), y + dp(4), x + dp(3), y + dp(4), paint);
+            } else if (type == 7) {
+                paint.setStyle(Paint.Style.STROKE);
+                canvas.drawRect(x - dp(5), y - dp(4), x + dp(5), y + dp(7), paint);
+                canvas.drawLine(x - dp(7), y - dp(6), x + dp(7), y - dp(6), paint);
+                canvas.drawLine(x - dp(2), y - dp(8), x + dp(2), y - dp(8), paint);
             } else {
                 for (int i = -1; i <= 1; i++) {
                     canvas.drawCircle(x + (type == 1 ? dp(5) * i : 0),

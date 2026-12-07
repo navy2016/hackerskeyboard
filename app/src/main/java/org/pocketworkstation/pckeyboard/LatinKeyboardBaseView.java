@@ -1036,7 +1036,7 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
             boolean shouldDrawIcon = true;
             if (label != null) {
                 // For characters, use large font. For labels like "Done", use small font.
-                final int labelSize;
+                int labelSize;
                 if (label.length() > 1 && key.codes.length < 2) {
                     //Log.i(TAG, "mLabelTextSize=" + mLabelTextSize + " LatinIME.sKeyboardSettings.labelScale=" + LatinIME.sKeyboardSettings.labelScale);
                     labelSize = (int)(mLabelTextSize * mLabelScale);
@@ -1044,6 +1044,16 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
                 } else {
                     labelSize = (int)(mKeyTextSize * mLabelScale);
                     paint.setTypeface(mKeyTextStyle);
+                }
+                if (mKeyboard.isOrderedSymbolPopup()) {
+                    String stored = android.preference.PreferenceManager.getDefaultSharedPreferences(getContext())
+                            .getString(PopupSymbols.SCALE_KEY, "1.0");
+                    labelSize = Math.max(1, (int) (mKeyTextSize * PopupSymbols.scale(stored)));
+                    labelSize = Math.min(labelSize, Math.max(1, key.height * 4 / 5));
+                    paint.setTextSize(labelSize);
+                    float measured = paint.measureText(label);
+                    float available = Math.max(1, key.width - padding.left - padding.right - 4);
+                    if (measured > available) labelSize = Math.max(1, (int) (labelSize * available / measured));
                 }
                 paint.setFakeBoldText(key.isCursor);
                 paint.setTextSize(labelSize);

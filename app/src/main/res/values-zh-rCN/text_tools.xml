@@ -36,8 +36,10 @@
     <string name="text_tools_add_phrase">新增短语</string>
     <string name="text_tools_clear_tab">清空当前标签</string>
     <string name="text_tools_help">使用说明</string>
-    <string name="text_tools_help_body">点卡片正文填入完整文字，点下方片段只填入该片段，不会自动发送。\n\n向左滑动卡片正文或点卡片右侧更多，可展开操作。下方片段可左右滑动浏览。\n\n进入选词后，点按切换选择，或从一个片段拖到另一个片段连续选择；从间隙或边缘可上下滚动。确认下方预览后点“填入”。中文按字拆分，不做语义分词；链接、邮箱和表情保留完整。\n\n每次打开面板只采集一次当前剪贴板文字，标记为敏感的内容不会读取或保存。剪贴板历史仅留在内存中，删除或进程结束后消失。快捷短语仅存储在本机，不参与备份。</string>
-    <string name="text_tools_add_to_phrases">+ 快捷发送</string>
+    <string name="text_tools_help_body">点卡片正文填入完整文字，点下方片段只填入该片段，不会自动发送。\n\n向左滑动卡片正文或点卡片右侧更多，可展开操作。下方片段可左右滑动浏览。\n\n长按卡片正文或下方片段，可对完整原文选词。进入选词后，点选即填入，再点取消撤销；从一个片段拖到另一个片段可连续选择，从间隙或边缘可上下滚动。移动光标或编辑输入框内容后，需返回列表重新选词。中文按字拆分，不做语义分词；链接、邮箱和表情保留完整。\n\n每次打开面板只采集一次当前剪贴板文字，标记为敏感的内容不会读取或保存。剪贴板历史仅留在内存中，删除或进程结束后消失。快捷短语仅存储在本机，不参与备份。</string>
+    <string name="text_tools_add_to_phrases">保存为快捷短语</string>
+    <string name="text_tools_selection_unavailable">当前输入框不支持安全选词，请点按卡片或片段填入。</string>
+    <string name="text_tools_selection_changed">输入位置或内容已变化，请返回后重新选词。</string>
     <string name="text_tools_select_words">选词</string>
     <string name="text_tools_slide_select">滑动选词</string>
     <string name="text_tools_back_to_cards">返回卡片列表</string>

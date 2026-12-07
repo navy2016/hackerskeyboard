@@ -217,6 +217,7 @@ public class LatinIME extends InputMethodService implements
     private boolean mShowingPinyinCandidates;
     private final ChineseInput mChineseInput = new ChineseInput();
     private TextToolsPanel mTextToolsPanel;
+    private final LiveTextSelection mLiveTextSelection = new LiveTextSelection();
     private int mInputSession;
     private boolean mTextToolsBackPressed;
     private boolean mVibrateOn;
@@ -1073,6 +1074,7 @@ public class LatinIME extends InputMethodService implements
             int candidatesEnd) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd,
                 candidatesStart, candidatesEnd);
+        mLiveTextSelection.verify();
         if (!mPinyin.isEmpty() && (candidatesStart < 0
                 || newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) {
             InputConnection connection = getCurrentInputConnection();
@@ -2142,7 +2144,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     void onPopupSymbol(CharSequence symbol) {
-        if (symbol == null || symbol.length() > 2 || getCurrentInputConnection() == null) return;
+        if (symbol == null || symbol.length() > 3 || getCurrentInputConnection() == null) return;
         if (isChineseInputActive() && mPinyin.size() > 0) {
             choosePinyinCandidate(mPinyin.page() * PinyinComposition.PAGE_SIZE);
         }
@@ -2152,6 +2154,61 @@ public class LatinIME extends InputMethodService implements
     boolean isChineseInputActive() {
         return !mDestroyed && isPinyinActive() && !mModCtrl && !mModAlt && !mModMeta && !mModFn
                 && !mComposeMode && mDeadAccentBuffer.composeBuffer.length() == 0;
+    }
+
+    private boolean beginLiveTextSelection(int session) {
+        InputConnection connection = getCurrentInputConnection();
+        if (connection == null || session != mInputSession || mTextToolsPanel == null) return false;
+        return mLiveTextSelection.begin(new LiveTextSelection.Editor() {
+            private boolean validEditor() {
+                EditorInfo info = getCurrentInputEditorInfo();
+                return session == mInputSession && mTextToolsPanel != null
+                        && connection == getCurrentInputConnection() && info != null
+                        && InputPrivacy.allowsTextTools(info.inputType, info.imeOptions);
+            }
+
+            @Override public LiveTextSelection.Snapshot snapshot() {
+                if (!validEditor()) return null;
+                android.view.inputmethod.ExtractedTextRequest request =
+                        new android.view.inputmethod.ExtractedTextRequest();
+                request.hintMaxChars = LiveTextSelection.MAX_SNAPSHOT;
+                request.hintMaxLines = 512;
+                try {
+                    ExtractedText value = connection.getExtractedText(request, 0);
+                    if (value == null || value.text == null || value.partialStartOffset >= 0
+                            || value.text.length() > LiveTextSelection.MAX_SNAPSHOT
+                            || value.startOffset < 0 || value.selectionStart < 0 || value.selectionEnd < 0
+                            || value.selectionStart > value.text.length()
+                            || value.selectionEnd > value.text.length()
+                            || value.startOffset > Integer.MAX_VALUE - value.text.length()) return null;
+                    return new LiveTextSelection.Snapshot(value.text.toString(), value.startOffset,
+                            value.startOffset + value.selectionStart, value.startOffset + value.selectionEnd);
+                } catch (RuntimeException e) {
+                    return null;
+                }
+            }
+
+            @Override public boolean replace(int start, int end, String text) {
+                if (!validEditor()) return false;
+                try {
+                    connection.beginBatchEdit();
+                    if (!connection.setSelection(start, end)) return false;
+                    boolean replaced;
+                    try {
+                        replaced = connection.commitText(text, 1);
+                    } catch (RuntimeException e) {
+                        try { connection.setSelection(end, end); } catch (RuntimeException ignored) { }
+                        return false;
+                    }
+                    if (!replaced) connection.setSelection(end, end);
+                    return replaced;
+                } catch (RuntimeException e) {
+                    return false;
+                } finally {
+                    try { connection.endBatchEdit(); } catch (RuntimeException ignored) { }
+                }
+            }
+        });
     }
 
     private void showTextTools() {
@@ -2174,6 +2231,7 @@ public class LatinIME extends InputMethodService implements
         if (keyboard != null) keyboard.closing();
         TextToolsPanel panel = new TextToolsPanel(this, new TextToolsPanel.Listener() {
             @Override public void onInsert(String text) {
+                mLiveTextSelection.end();
                 EditorInfo current = getCurrentInputEditorInfo();
                 if (session != mInputSession || mTextToolsPanel == null || current == null
                         || !InputPrivacy.allowsTextTools(current.inputType, current.imeOptions)
@@ -2182,6 +2240,17 @@ public class LatinIME extends InputMethodService implements
                 if (connection == null) return;
                 connection.commitText(text, 1);
             }
+            @Override public boolean onBeginSelection() {
+                return beginLiveTextSelection(session);
+            }
+            @Override public boolean onSelectionChanged(String text) {
+                if (session != mInputSession || mTextToolsPanel == null) {
+                    mLiveTextSelection.end();
+                    return false;
+                }
+                return mLiveTextSelection.update(text);
+            }
+            @Override public void onEndSelection() { mLiveTextSelection.end(); }
             @Override public void onClose() { closeTextTools(true); }
         }, true);
         int minimum = (int) (180 * getResources().getDisplayMetrics().density);
@@ -2195,6 +2264,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     private void closeTextTools(boolean restoreKeyboard) {
+        mLiveTextSelection.end();
         if (mTextToolsPanel == null) return;
         mTextToolsPanel.release();
         mTextToolsPanel = null;

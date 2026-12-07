@@ -8,7 +8,27 @@ import org.junit.Test;
 public class PopupSymbolsTest {
     @Test public void preservesTypedOrderAndDuplicates() {
         assertEquals(Arrays.asList("！", "？", "，", "！", "。"), PopupSymbols.parse("！？，！。", false));
-        assertEquals(Arrays.asList("?", "!", ";", ","), PopupSymbols.resolve("?!;,", true, true));
+        assertEquals(Arrays.asList("？", "！", "；", "，"), PopupSymbols.resolve("?!;,", true, true));
+        assertEquals(Arrays.asList("?", "!", ";", ","), PopupSymbols.resolve("？！；，", true, false));
+    }
+
+    @Test public void modeConversionPreservesSlotsOrderAndQuoteSides() {
+        assertEquals(Arrays.asList("（", "）", "【", "】", "《", "》", "“", "”"),
+                PopupSymbols.resolve("()[]<>\"\"", false, true));
+        assertEquals(Arrays.asList("(", ")", "[", "]", "<", ">", "\"", "\"", "...", "--"),
+                PopupSymbols.resolve("（）【】《》“”…—", false, false));
+        assertEquals(Arrays.asList("”", "’", "☆", "😀"), PopupSymbols.resolve("”’☆😀", false, true));
+        assertEquals(Arrays.asList("，", "，", "！"), PopupSymbols.resolve(",，!", true, true));
+    }
+
+    @Test public void scaleIsFiniteAndBounded() {
+        assertEquals(1f, PopupSymbols.scale("1.0"), 0f);
+        assertEquals(0.5f, PopupSymbols.scale("0.1"), 0f);
+        assertEquals(2f, PopupSymbols.scale("5"), 0f);
+        assertEquals(1.5f, PopupSymbols.scale("1.5"), 0f);
+        for (String invalid : new String[]{null, "bad", "NaN", "Infinity"}) {
+            assertEquals(1f, PopupSymbols.scale(invalid), 0f);
+        }
     }
 
     @Test public void commaReservesFirstCellAndPeriodCanUseAllFourteen() {

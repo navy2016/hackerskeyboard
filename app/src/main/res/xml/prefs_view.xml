@@ -75,6 +75,17 @@
             android:key="pref_render_mode"
             android:persistent="true"
             android:title="@string/title_render_mode" />
+        <org.pocketworkstation.pckeyboard.SeekBarPreferenceString
+            android:key="pref_symbol_popup_scale"
+            android:defaultValue="1.0"
+            hk:minValue="0.5"
+            hk:maxValue="2.0"
+            hk:step="0.05"
+            hk:asPercent="true"
+            android:title="@string/popup_symbols_scale_title"
+            android:summary="@string/popup_symbols_scale_summary"
+            android:persistent="true" />
+
         <org.pocketworkstation.pckeyboard.SymbolSequencePreference
             android:key="pref_comma_popup_symbols"
             android:defaultValue=""
