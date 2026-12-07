@@ -4,6 +4,19 @@ import static org.junit.Assert.*;
 import org.junit.Test;
 
 public class ChineseInputTest {
+    @Test public void keyPreviewMatchesNextOutputWithoutConsumingQuoteState() {
+        ChineseInput input = new ChineseInput();
+        assertEquals("，", input.previewPunctuation(','));
+        assertEquals("《", input.previewPunctuation('<'));
+        assertEquals("“", input.previewPunctuation('"'));
+        assertEquals("“", input.previewPunctuation('"'));
+        assertEquals("“", input.punctuation('"'));
+        assertEquals("”", input.previewPunctuation('"'));
+        assertEquals("”", input.punctuation('"'));
+        assertNull(input.previewPunctuation('a'));
+        assertNull(input.previewPunctuation(-10025));
+    }
+
     @Test public void commonPunctuationUsesChineseForms() {
         ChineseInput input = new ChineseInput();
         assertEquals("，", input.punctuation(','));

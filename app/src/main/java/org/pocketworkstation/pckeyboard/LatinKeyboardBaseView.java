@@ -1009,7 +1009,7 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
             keyBackground.setState(drawableState);
 
             // Switch the character to uppercase if shift is pressed
-            String label = key.getCaseLabel();
+            String label = displayLabel(key.getCaseLabel());
 
             float yscale = 1.0f;
             final Rect bounds = keyBackground.getBounds();
@@ -1056,6 +1056,7 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
                 // Draw hint label (if present) behind the main key
                 String hint = key.getHintLabel(showHints7Bit(), showHintsAll());
                 if (!hint.equals("") && !(key.isShifted() && key.shiftLabel != null && hint.charAt(0) == key.shiftLabel.charAt(0))) {
+                    hint = displayLabel(hint);
                     int hintTextSize = (int)(mKeyTextSize * 0.6 * mLabelScale);
                     paintHint.setTextSize(hintTextSize);
 
@@ -1070,7 +1071,7 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
                 }
 
                 // Draw alternate hint label (if present) behind the main key
-                String altHint = key.getAltHintLabel(showHints7Bit(), showHintsAll());
+                String altHint = displayLabel(key.getAltHintLabel(showHints7Bit(), showHintsAll()));
                 if (!altHint.equals("")) {
                     int hintTextSize = (int)(mKeyTextSize * 0.6 * mLabelScale);
                     paintHint.setTextSize(hintTextSize);
@@ -1227,6 +1228,13 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
         }
     }
 
+    private String displayLabel(String label) {
+        if (mKeyboard instanceof LatinKeyboard && LatinIME.sInstance != null) {
+            return LatinIME.sInstance.chineseKeyLabel(label);
+        }
+        return label;
+    }
+
     private void showKey(final int keyIndex, PointerTracker tracker) {
         Key key = tracker.getKey(keyIndex);
         if (key == null)
@@ -1247,8 +1255,9 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
             mPreviewText.setText(null);
         } else {
             mPreviewText.setCompoundDrawables(null, null, null, null);
-            mPreviewText.setText(key.getCaseLabel());
-            if (key.label.length() > 1 && key.codes.length < 2) {
+            String label = displayLabel(key.getCaseLabel());
+            mPreviewText.setText(label);
+            if (label != null && label.length() > 1 && key.codes.length < 2) {
                 mPreviewText.setTextSize(TypedValue.COMPLEX_UNIT_PX, mKeyTextSize);
                 mPreviewText.setTypeface(Typeface.DEFAULT_BOLD);
             } else {
@@ -1382,7 +1391,11 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
             }
 
             public void onText(CharSequence text) {
-                mKeyboardActionListener.onText(text);
+                if (mMiniKeyboard.getKeyboard().isOrderedSymbolPopup() && LatinIME.sInstance != null) {
+                    LatinIME.sInstance.onPopupSymbol(text);
+                } else {
+                    mKeyboardActionListener.onText(text);
+                }
                 dismissPopupKeyboard();
             }
 
@@ -1434,18 +1447,22 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
 
     private Keyboard getLongPressKeyboard(Key popupKey) {
         int code = popupKey.codes[0];
-        if (code == ',' && (LatinIME.sKeyboardSettings.popupKeyboardFlags
+        if ((code == ',' || code == '.') && (LatinIME.sKeyboardSettings.popupKeyboardFlags
                 & (Keyboard.POPUP_DISABLE | Keyboard.POPUP_AUTOREPEAT)) == 0) {
-            Keyboard popup = new Keyboard(getContext(), mKeyboard.getKeyHeight(), R.xml.popup_comma);
-            if (LatinIME.sInstance != null && LatinIME.sInstance.isChineseInputActive()) {
-                for (Key key : popup.getKeys()) {
-                    if (key.codes[0] == ',') {
-                        key.codes = new int[]{0xff0c};
-                        key.label = "，";
-                    }
-                }
+            boolean comma = code == ',';
+            boolean chinese = LatinIME.sInstance != null && LatinIME.sInstance.isChineseInputActive();
+            String configured = android.preference.PreferenceManager.getDefaultSharedPreferences(getContext())
+                    .getString(comma ? PopupSymbols.COMMA_KEY : PopupSymbols.PERIOD_KEY, "");
+            List<String> symbols = PopupSymbols.resolve(configured, comma, chinese);
+            int width = getWidth();
+            if (width <= 0) width = getResources().getDisplayMetrics().widthPixels;
+            width -= getPaddingLeft() + getPaddingRight();
+            if (mMiniKeyboardContainer != null) {
+                width -= mMiniKeyboardContainer.getPaddingLeft() + mMiniKeyboardContainer.getPaddingRight();
             }
-            return popup;
+            if (mMiniKeyboard != null) width -= mMiniKeyboard.getPaddingLeft() + mMiniKeyboard.getPaddingRight();
+            return Keyboard.orderedSymbolPopup(getContext(), mKeyboard.getKeyHeight(), width,
+                    symbols, comma);
         }
         if (LatinIME.sInstance != null && LatinIME.sInstance.isChineseInputActive()
                 && (LatinIME.sKeyboardSettings.popupKeyboardFlags
@@ -1486,6 +1503,9 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
 
         if (mPopupLayout == 0) return false; // No popups wanted
 
+        if ((popupKey.codes[0] == ',' || popupKey.codes[0] == '.') && mMiniKeyboardContainer == null) {
+            inflateMiniKeyboardContainer();
+        }
         Keyboard kbd = getLongPressKeyboard(popupKey);
         //Log.i(TAG, "onLongPress, kbd=" + kbd);
         if (kbd == null) return false;

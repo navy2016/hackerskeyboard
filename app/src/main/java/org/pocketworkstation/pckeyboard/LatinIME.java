@@ -765,6 +765,7 @@ public class LatinIME extends InputMethodService implements
         }
         clearPinyinState();
         mPinyinEditorAllowed = attribute != null && InputPrivacy.allowsPinyin(attribute.inputType);
+        refreshKeyboardLabels();
         mProhibitLearning = PreferenceManager.getDefaultSharedPreferences(this)
                 .getBoolean(PREF_NO_PERSONALIZED_LEARNING, true);
         mNoPersonalizedLearning = attribute == null
@@ -840,6 +841,7 @@ public class LatinIME extends InputMethodService implements
         }
         clearPinyinState();
         mPinyinEditorAllowed = InputPrivacy.allowsPinyin(attribute.inputType);
+        mHandler.post(this::refreshKeyboardLabels);
         mNoPersonalizedLearning = !InputPrivacy.allowsLearning(
                 attribute.inputType, attribute.imeOptions, mProhibitLearning);
         sKeyboardSettings.editorPackageName = attribute.packageName;
@@ -1920,6 +1922,7 @@ public class LatinIME extends InputMethodService implements
                         resetPrediction();
                         clearSuggestions();
                         showPinyinCandidates();
+                        refreshKeyboardLabels();
                         Toast.makeText(this, R.string.pinyin_mode_enabled, Toast.LENGTH_SHORT).show();
                     }
                 } else if (mPinyinMode) {
@@ -1948,6 +1951,7 @@ public class LatinIME extends InputMethodService implements
         clearSuggestions();
         mPinyinMode = enabled;
         mChineseInput.reset();
+        refreshKeyboardLabels();
         if (enabled) loadPinyinEngine();
         setCandidatesViewShownInternal(false, false);
         Toast.makeText(this, enabled ? (mPinyinEngine == null
@@ -2124,6 +2128,27 @@ public class LatinIME extends InputMethodService implements
         }
     }
 
+    String chineseKeyLabel(String label) {
+        if (!isChineseInputActive() || label == null || label.length() != 1) return label;
+        if (label.charAt(0) == '\'' && !mPinyin.isEmpty()) return label;
+        String punctuation = mChineseInput.previewPunctuation(label.charAt(0));
+        return punctuation == null ? label : punctuation;
+    }
+
+    private void refreshKeyboardLabels() {
+        if (mKeyboardSwitcher != null && mKeyboardSwitcher.getInputView() != null) {
+            mKeyboardSwitcher.getInputView().invalidateAllKeys();
+        }
+    }
+
+    void onPopupSymbol(CharSequence symbol) {
+        if (symbol == null || symbol.length() > 2 || getCurrentInputConnection() == null) return;
+        if (isChineseInputActive() && mPinyin.size() > 0) {
+            choosePinyinCandidate(mPinyin.page() * PinyinComposition.PAGE_SIZE);
+        }
+        onText(symbol);
+    }
+
     boolean isChineseInputActive() {
         return !mDestroyed && isPinyinActive() && !mModCtrl && !mModAlt && !mModMeta && !mModFn
                 && !mComposeMode && mDeadAccentBuffer.composeBuffer.length() == 0;
@@ -2189,6 +2214,7 @@ public class LatinIME extends InputMethodService implements
             mEnteredText = null;
             mJustRevertedSeparator = null;
             mKeyboardSwitcher.onKey(primaryCode);
+            refreshKeyboardLabels();
             return;
         }
         long when = SystemClock.uptimeMillis();
@@ -2381,6 +2407,7 @@ public class LatinIME extends InputMethodService implements
         mJustRevertedSeparator = null;
         mJustAddedAutoSpace = false;
         mEnteredText = text;
+        refreshKeyboardLabels();
     }
 
     public void onCancel() {
@@ -2448,24 +2475,28 @@ public class LatinIME extends InputMethodService implements
         // Log.i("LatinIME", "setModCtrl "+ mModCtrl + "->" + val + ", chording=" + mCtrlKeyState.isChording());
         mKeyboardSwitcher.setCtrlIndicator(val);
         mModCtrl = val;
+        refreshKeyboardLabels();
     }
 
     private void setModAlt(boolean val) {
         //Log.i("LatinIME", "setModAlt "+ mModAlt + "->" + val + ", chording=" + mAltKeyState.isChording());
         mKeyboardSwitcher.setAltIndicator(val);
         mModAlt = val;
+        refreshKeyboardLabels();
     }
 
     private void setModMeta(boolean val) {
         //Log.i("LatinIME", "setModMeta "+ mModMeta + "->" + val + ", chording=" + mMetaKeyState.isChording());
         mKeyboardSwitcher.setMetaIndicator(val);
         mModMeta = val;
+        refreshKeyboardLabels();
     }
 
     private void setModFn(boolean val) {
         //Log.i("LatinIME", "setModFn " + mModFn + "->" + val + ", chording=" + mFnKeyState.isChording());
         mModFn = val;
         mKeyboardSwitcher.setFn(val);
+        refreshKeyboardLabels();
         mKeyboardSwitcher.setCtrlIndicator(mModCtrl);
         mKeyboardSwitcher.setAltIndicator(mModAlt);
         mKeyboardSwitcher.setMetaIndicator(mModMeta);
@@ -3279,6 +3310,8 @@ public class LatinIME extends InputMethodService implements
             mPinyinEnabled = sharedPreferences.getBoolean(key, false);
             applyPinyinMode(false);
             if (mPinyinEnabled) loadPinyinEngine();
+        } else if (PopupSymbols.isPreference(key)) {
+            refreshKeyboardLabels();
         } else if (KeyboardSwitcher.PREF_KEYBOARD_LAYOUT.equals(key)) {
             closeTextTools(false);
             applyCandidateTheme();

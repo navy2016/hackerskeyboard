@@ -12,8 +12,8 @@
     <string name="text_tools_clipboard_sensitive">Sensitive clipboard content was not read or saved.</string>
     <string name="text_tools_clipboard_too_long">Clipboard text exceeds 8,192 characters and was not saved.</string>
     <string name="text_tools_clipboard_unavailable">Clipboard text could not be read or saved.</string>
-    <string name="text_tools_clipboard_empty">No temporary clipboard history. Opening this panel captures the current plain text once. History stays in memory until removed or this process ends.</string>
-    <string name="text_tools_phrases_empty">No quick phrases yet. Add a phrase or save a clipboard card.</string>
+    <string name="text_tools_clipboard_empty">No clipboard history yet</string>
+    <string name="text_tools_phrases_empty">No quick phrases yet. Use the more menu to add one.</string>
     <string name="text_tools_edit">Edit</string>
     <string name="text_tools_delete">Delete</string>
     <string name="text_tools_save_phrase">Save as phrase</string>
@@ -30,4 +30,21 @@
     <string name="text_tools_limits">Up to %1$d phrases, each up to %2$d characters. Stored only on this device and excluded from backups.</string>
     <string name="text_tools_phrase_hint">Enter a phrase (multiple lines supported)</string>
     <string name="text_tools_invalid">Enter nonblank text with valid characters, up to 8,192 characters. An oversized paste is rejected in full.</string>
+    <string name="text_tools_return_keyboard">Return to keyboard</string>
+    <string name="text_tools_more">More options</string>
+    <string name="text_tools_card_more">Card options</string>
+    <string name="text_tools_add_phrase">Add phrase</string>
+    <string name="text_tools_clear_tab">Clear current tab</string>
+    <string name="text_tools_help">How to use</string>
+    <string name="text_tools_help_body">Tap a card to fill in its full text, or tap a chip to fill in just that fragment. Nothing is sent automatically.\n\nSwipe a card headline left, or use its more menu, to see actions. Scroll the chips sideways to see more fragments.\n\nIn Select text, tap to toggle a fragment or drag across chips to select a continuous range. Scroll from the gaps or margins. Review the preview, then tap Insert. Chinese text is split by character, not by meaning; links, email addresses and emoji stay together.\n\nOpening this panel captures the current clipboard text once. Sensitive clipboard text is not read or saved. Clipboard history stays in memory until deleted or the process ends. Saved phrases stay on this device and are excluded from backups.</string>
+    <string name="text_tools_add_to_phrases">+ Phrase</string>
+    <string name="text_tools_select_words">Select text</string>
+    <string name="text_tools_slide_select">Slide to select</string>
+    <string name="text_tools_back_to_cards">Back to cards</string>
+    <string name="text_tools_select_all">Select all</string>
+    <string name="text_tools_deselect_all">Deselect all</string>
+    <string name="text_tools_insert_selection">Insert</string>
+    <string name="text_tools_selection_empty">Select text to insert</string>
+    <string name="text_tools_selection_preview">Selected text: %1$s</string>
+    <string name="text_tools_insert_card">Insert full text: %1$s</string>
 </resources>

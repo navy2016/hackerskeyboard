@@ -907,6 +907,48 @@ public class Keyboard {
         setEdgeFlags();
     }
 
+    private boolean mOrderedSymbolPopup;
+
+    boolean isOrderedSymbolPopup() { return mOrderedSymbolPopup; }
+
+    static Keyboard orderedSymbolPopup(Context context, int keyHeight, int availableWidth,
+            List<String> symbols, boolean clipboard) {
+        int slots = symbols.size() + (clipboard ? 1 : 0);
+        if (slots < 1 || slots > PopupSymbols.MAX_SLOTS) throw new IllegalArgumentException("Invalid popup size");
+        Keyboard popup = new Keyboard(context, keyHeight, R.xml.kbd_popup_template);
+        int columns = Math.min(PopupSymbols.COLUMNS, slots);
+        int width = Math.max(1, Math.min(availableWidth, popup.mDisplayWidth) / PopupSymbols.COLUMNS);
+        Row row = new Row(popup);
+        row.defaultWidth = width;
+        row.defaultHeight = popup.mDefaultHeight;
+        row.defaultHorizontalGap = 0;
+        row.verticalGap = 0;
+        for (int i = 0; i < slots; i++) {
+            Key key = new Key(row);
+            key.x = (i % PopupSymbols.COLUMNS) * width;
+            key.realX = key.x;
+            key.y = (i / PopupSymbols.COLUMNS) * row.defaultHeight;
+            if (clipboard && i == 0) {
+                key.codes = new int[]{LatinKeyboardView.KEYCODE_TEXT_TOOLS};
+                key.icon = context.getResources().getDrawable(R.drawable.sym_text_tools);
+            } else {
+                String symbol = symbols.get(i - (clipboard ? 1 : 0));
+                key.codes = new int[]{symbol.codePointAt(0)};
+                key.label = symbol;
+                key.text = symbol;
+            }
+            popup.mKeys.add(key);
+        }
+        popup.mOrderedSymbolPopup = true;
+        popup.mRowCount = PopupSymbols.rows(slots);
+        popup.mLayoutRows = popup.mRowCount;
+        popup.mLayoutColumns = columns;
+        popup.mTotalWidth = columns * width;
+        popup.mTotalHeight = popup.mRowCount * row.defaultHeight;
+        popup.setEdgeFlags();
+        return popup;
+    }
+
     private void setEdgeFlags() {
         if (mRowCount == 0) mRowCount = 1; // Assume one row if not set
         int row = 0;

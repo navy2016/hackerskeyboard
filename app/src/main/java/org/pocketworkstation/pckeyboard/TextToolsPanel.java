@@ -5,17 +5,33 @@ import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
-import android.widget.Button;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.AbsListView;
+import android.widget.BaseAdapter;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.PopupWindow;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import lu.knaff.alain.son_of_hacker.R;
@@ -26,66 +42,74 @@ public class TextToolsPanel extends LinearLayout {
         void onClose();
     }
 
+    private static boolean lastPhrases;
+    private static final int[] LAST_POSITION = new int[2];
+    private static final int[] LAST_OFFSET = new int[2];
     private Listener listener;
     private final QuickTextStore store;
     private final int foreground;
     private final int background;
+    private final int surface;
+    private final int muted;
+    private final int chipColor;
     private final int accent;
-    private final LinearLayout content;
-    private final Button clipboardTab;
-    private final Button phrasesTab;
-    private final TextView status;
-    private boolean phrases;
+    private final int selectionColor;
+    private final List<CardData> cards = new ArrayList<>();
+    private ListView list;
+    private TextView clipboardTab;
+    private TextView phrasesTab;
+    private PopupWindow popup;
+    private CardRow openedRow;
+    private boolean phrases = lastPhrases;
     private boolean released;
     private boolean attachedOnce;
+    private boolean selecting;
     private int captureNotice;
+    private int renderGeneration;
+    private String selectionSource;
+    private List<TextSegments.Segment> segments;
+    private boolean[] selected;
+    private FlowChips flow;
+    private ScrollView selectionScroll;
+    private TextView selectionPreview;
+    private TextView insertSelection;
 
     public TextToolsPanel(Context context, Listener listener, boolean allowClipboardCapture) {
         super(context);
         this.listener = listener;
         store = new QuickTextStore(new File(context.getNoBackupFilesDir(), "quick-text"));
         int theme = KeyboardTheme.current(context);
-        background = KeyboardTheme.background(context, theme);
-        foreground = KeyboardTheme.text(context, theme);
-        accent = KeyboardTheme.accent(context, theme);
+        int base = KeyboardTheme.background(context, theme);
+        boolean light = Color.red(base) * 0.299 + Color.green(base) * 0.587
+                + Color.blue(base) * 0.114 > 150;
+        background = light ? Color.rgb(239, 240, 242)
+                : blend(base, Color.WHITE, 0.07f);
+        foreground = light ? Color.rgb(36, 39, 42) : Color.rgb(241, 243, 245);
+        surface = light ? Color.WHITE : blend(background, Color.WHITE, 0.065f);
+        muted = light ? Color.rgb(97, 103, 109) : Color.rgb(181, 188, 195);
+        chipColor = light ? Color.rgb(241, 242, 244) : blend(surface, Color.WHITE, 0.07f);
+        accent = light ? Color.rgb(17, 117, 76) : Color.rgb(114, 225, 172);
+        selectionColor = light ? Color.rgb(210, 241, 223) : Color.rgb(39, 77, 60);
         setOrientation(VERTICAL);
         setBackgroundColor(background);
-        setPadding(dp(8), dp(4), dp(8), dp(4));
-
-        LinearLayout header = row();
-        header.addView(button(R.string.text_tools_back, this::close), weighted());
-        header.addView(button(R.string.text_tools_add, () -> edit(-1)), weighted());
-        header.addView(button(R.string.text_tools_clear, this::confirmClear), weighted());
-        addView(header);
-        LinearLayout tabs = row();
-        clipboardTab = button(R.string.text_tools_clipboard, () -> {
-            phrases = false;
-            render();
-        });
-        phrasesTab = button(R.string.text_tools_phrases, () -> {
-            phrases = true;
-            render();
-        });
-        tabs.addView(clipboardTab, weighted());
-        tabs.addView(phrasesTab, weighted());
-        addView(tabs);
-        status = label(context.getString(R.string.text_tools_insert_only), 12);
-        status.setPadding(dp(8), 0, dp(8), dp(4));
-        addView(status);
-        ScrollView scroll = new ScrollView(context);
-        scroll.setFillViewport(true);
-        content = new LinearLayout(context);
-        content.setOrientation(VERTICAL);
-        scroll.addView(content, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT,
-                LayoutParams.WRAP_CONTENT));
-        addView(scroll, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+        setPadding(dp(8), 0, dp(8), dp(4));
+        if (Build.VERSION.SDK_INT >= 26) {
+            setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        }
         if (allowClipboardCapture) captureClipboard();
         render();
     }
 
     public void release() {
+        if (released) return;
+        saveScroll();
         released = true;
         listener = null;
+        dismissPopup();
+        closeReveal();
+        selectionSource = null;
+        segments = null;
+        selected = null;
     }
 
     @Override protected void onAttachedToWindow() {
@@ -150,101 +174,364 @@ public class TextToolsPanel extends LinearLayout {
     }
 
     private void render() {
-        content.removeAllViews();
-        clipboardTab.setSelected(!phrases);
-        phrasesTab.setSelected(phrases);
-        clipboardTab.setBackground(card(!phrases));
-        phrasesTab.setBackground(card(phrases));
-        status.setText(!phrases && captureNotice != 0 ? captureNotice
-                : R.string.text_tools_insert_only);
-        if (phrases) {
-            try {
-                List<QuickTextStore.Entry> entries = store.list();
-                if (entries.isEmpty()) empty(R.string.text_tools_phrases_empty);
-                for (QuickTextStore.Entry entry : entries) {
-                    addCard(entry.text, () -> edit(entry.id), R.string.text_tools_edit,
-                            () -> {
-                                try {
-                                    store.delete(entry.id);
-                                    render();
-                                } catch (IOException e) {
-                                    error();
-                                }
-                            });
+        if (released) return;
+        dismissPopup();
+        closeReveal();
+        selecting = false;
+        selectionSource = null;
+        segments = null;
+        selected = null;
+        flow = null;
+        removeAllViews();
+        int generation = ++renderGeneration;
+        LinearLayout header = row();
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(icon(0, R.string.text_tools_return_keyboard, this::close), square());
+        FrameLayout center = new FrameLayout(getContext()) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                if (getChildCount() > 0) {
+                    getChildAt(0).getLayoutParams().width = Math.min(dp(216), MeasureSpec.getSize(widthSpec));
                 }
-            } catch (IOException e) {
-                empty(R.string.text_tools_store_error);
+                super.onMeasure(widthSpec, heightSpec);
             }
+        };
+        LinearLayout tabs = row();
+        tabs.setPadding(dp(3), dp(3), dp(3), dp(3));
+        tabs.setBackground(shape(chipColor, 20));
+        clipboardTab = tab(R.string.text_tools_clipboard, false);
+        phrasesTab = tab(R.string.text_tools_phrases, true);
+        tabs.addView(clipboardTab, new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
+        tabs.addView(phrasesTab, new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
+        FrameLayout.LayoutParams tabParams = new FrameLayout.LayoutParams(dp(216), dp(38), Gravity.CENTER);
+        center.addView(tabs, tabParams);
+        header.addView(center, new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
+        header.addView(icon(1, R.string.text_tools_more, this::showTopMenu), square());
+        addView(header, new LayoutParams(LayoutParams.MATCH_PARENT, dp(52)));
+
+        cards.clear();
+        int emptyMessage = phrases ? R.string.text_tools_phrases_empty : R.string.text_tools_clipboard_empty;
+        try {
+            if (phrases) {
+                for (QuickTextStore.Entry entry : store.list()) cards.add(new CardData(entry.text, entry.id));
+            } else {
+                for (String text : QuickTextStore.clipboard()) cards.add(new CardData(text, -1));
+                if (captureNotice != 0) emptyMessage = captureNotice;
+            }
+        } catch (IOException e) {
+            emptyMessage = R.string.text_tools_store_error;
+        }
+        FrameLayout container = new FrameLayout(getContext());
+        list = new ListView(getContext());
+        list.setDivider(null);
+        list.setCacheColorHint(Color.TRANSPARENT);
+        list.setSelector(android.R.color.transparent);
+        list.setClipToPadding(false);
+        list.setPadding(dp(2), dp(2), dp(2), dp(4));
+        list.setAdapter(new CardsAdapter());
+        list.setOnScrollListener(new AbsListView.OnScrollListener() {
+            @Override public void onScrollStateChanged(AbsListView view, int state) {
+                if (state != SCROLL_STATE_IDLE) closeReveal();
+            }
+            @Override public void onScroll(AbsListView view, int first, int visible, int total) {
+            }
+        });
+        container.addView(list, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        TextView empty = label(getContext().getString(emptyMessage), 15);
+        empty.setGravity(Gravity.CENTER);
+        empty.setTextColor(muted);
+        empty.setPadding(dp(24), dp(16), dp(24), dp(16));
+        container.addView(empty, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        list.setEmptyView(empty);
+        addView(container, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+        int tab = phrases ? 1 : 0;
+        list.setSelectionFromTop(LAST_POSITION[tab], LAST_OFFSET[tab]);
+        if (!phrases && captureNotice != 0 && !cards.isEmpty()) {
+            int notice = captureNotice;
+            post(() -> {
+                if (active() && generation == renderGeneration) {
+                    Toast.makeText(getContext(), notice, Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+    }
+
+    private TextView tab(int resource, boolean target) {
+        TextView view = action(resource, () -> switchTab(target));
+        view.setTextSize(14);
+        view.setMinHeight(0);
+        view.setPadding(dp(4), 0, dp(4), 0);
+        boolean checked = phrases == target;
+        view.setSelected(checked);
+        view.setTextColor(checked ? foreground : muted);
+        view.setBackground(shape(checked ? surface : chipColor, 17));
+        view.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host,
+                    android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName("android.widget.RadioButton");
+                info.setCheckable(true);
+                info.setChecked(checked);
+            }
+        });
+        return view;
+    }
+
+    private void switchTab(boolean target) {
+        if (phrases == target) return;
+        saveScroll();
+        phrases = target;
+        lastPhrases = target;
+        render();
+    }
+
+    private void saveScroll() {
+        if (list == null || selecting) return;
+        int tab = phrases ? 1 : 0;
+        LAST_POSITION[tab] = list.getFirstVisiblePosition();
+        View first = list.getChildAt(0);
+        LAST_OFFSET[tab] = first == null ? 0 : first.getTop() - list.getPaddingTop();
+        lastPhrases = phrases;
+    }
+
+    private void refresh() {
+        saveScroll();
+        render();
+    }
+
+    private void showTopMenu() {
+        LinearLayout menu = menu();
+        menu.addView(menuAction(R.string.text_tools_add_phrase, () -> edit(-1)));
+        menu.addView(menuAction(R.string.text_tools_clear_tab, this::confirmClear));
+        menu.addView(menuAction(R.string.text_tools_help, this::showHelp));
+        showPopup(menu, false);
+    }
+
+    private void showHelp() {
+        LinearLayout menu = menu();
+        TextView help = label(getContext().getString(R.string.text_tools_help_body), 15);
+        help.setPadding(dp(12), dp(8), dp(12), dp(8));
+        menu.addView(help);
+        menu.addView(menuAction(R.string.text_tools_done, this::dismissPopup));
+        showPopup(menu, true);
+    }
+
+    private void showCardMenu(CardData data) {
+        closeReveal();
+        LinearLayout menu = menu();
+        menu.addView(menuAction(data.id > 0 ? R.string.text_tools_edit
+                : R.string.text_tools_add_to_phrases, () -> primaryAction(data)));
+        menu.addView(menuAction(R.string.text_tools_select_words, () -> showSelection(data.text)));
+        menu.addView(menuAction(R.string.text_tools_delete, () -> delete(data)));
+        showPopup(menu, false);
+    }
+
+    private void primaryAction(CardData data) {
+        if (data.id > 0) {
+            edit(data.id);
         } else {
-            List<String> entries = QuickTextStore.clipboard();
-            if (entries.isEmpty()) empty(R.string.text_tools_clipboard_empty);
-            for (String text : entries) {
-                addCard(text, () -> {
-                    try {
-                        store.add(text);
-                        Toast.makeText(getContext(), R.string.text_tools_saved,
-                                Toast.LENGTH_SHORT).show();
-                    } catch (IOException e) {
-                        error();
-                    }
-                }, R.string.text_tools_save_phrase, () -> {
-                    QuickTextStore.deleteClipboard(text);
-                    render();
-                });
+            try {
+                store.add(data.text);
+                closeReveal();
+                Toast.makeText(getContext(), R.string.text_tools_saved, Toast.LENGTH_SHORT).show();
+            } catch (IOException e) {
+                error();
             }
         }
     }
 
-    private void addCard(String text, Runnable action, int actionLabel, Runnable delete) {
-        LinearLayout card = new LinearLayout(getContext());
-        card.setOrientation(VERTICAL);
-        card.setPadding(dp(8), dp(4), dp(8), dp(4));
-        card.setBackground(card(false));
-        TextView body = label(text, 17);
-        body.setMinHeight(dp(48));
-        body.setMaxLines(4);
-        body.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        body.setPadding(dp(8), dp(10), dp(8), dp(10));
-        body.setFocusable(true);
-        body.setBackgroundResource(android.R.drawable.list_selector_background);
-        body.setOnClickListener(view -> {
-            if (active()) listener.onInsert(text);
-        });
-        card.addView(body, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-        LinearLayout actions = row();
-        actions.addView(button(actionLabel, action), weighted());
-        actions.addView(button(R.string.text_tools_delete, delete), weighted());
-        card.addView(actions);
-        LayoutParams params = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        params.setMargins(0, dp(4), 0, dp(4));
-        content.addView(card, params);
+    private void delete(CardData data) {
+        try {
+            if (data.id > 0) store.delete(data.id);
+            else QuickTextStore.deleteClipboard(data.text);
+            refresh();
+        } catch (IOException e) {
+            error();
+        }
     }
 
     private void confirmClear() {
-        content.removeAllViews();
-        empty(phrases ? R.string.text_tools_clear_phrases_confirm
-                : R.string.text_tools_clear_clipboard_confirm);
-        content.addView(button(R.string.text_tools_confirm_clear, () -> {
+        boolean clearPhrases = phrases;
+        LinearLayout menu = menu();
+        TextView warning = label(getContext().getString(clearPhrases
+                ? R.string.text_tools_clear_phrases_confirm : R.string.text_tools_clear_clipboard_confirm), 16);
+        warning.setPadding(dp(12), dp(12), dp(12), dp(12));
+        menu.addView(warning);
+        LinearLayout buttons = row();
+        buttons.addView(menuAction(R.string.text_tools_cancel, this::dismissPopup), weighted());
+        buttons.addView(menuAction(R.string.text_tools_confirm_clear, () -> {
             try {
-                if (phrases) store.clear();
+                if (clearPhrases) store.clear();
                 else QuickTextStore.clearClipboard();
+                LAST_POSITION[clearPhrases ? 1 : 0] = 0;
+                LAST_OFFSET[clearPhrases ? 1 : 0] = 0;
                 render();
             } catch (IOException e) {
                 error();
-                render();
             }
-        }));
-        content.addView(button(R.string.text_tools_cancel, this::render));
+        }), weighted());
+        menu.addView(buttons);
+        showPopup(menu, true);
+    }
+
+    private LinearLayout menu() {
+        LinearLayout menu = new LinearLayout(getContext());
+        menu.setOrientation(VERTICAL);
+        menu.setPadding(dp(8), dp(8), dp(8), dp(8));
+        menu.setBackground(shape(surface, 20));
+        return menu;
+    }
+
+    private TextView menuAction(int resource, Runnable runnable) {
+        TextView item = action(resource, () -> {
+            dismissPopup();
+            runnable.run();
+        });
+        item.setGravity(Gravity.CENTER_VERTICAL);
+        item.setPadding(dp(16), dp(8), dp(16), dp(8));
+        return item;
+    }
+
+    private void showPopup(LinearLayout content, boolean centered) {
+        dismissPopup();
+        if (!active()) return;
+        ScrollView scroll = new ScrollView(getContext());
+        scroll.setFillViewport(false);
+        scroll.addView(content);
+        int width = Math.min(dp(centered ? 344 : 264), Math.max(dp(160), getWidth() - dp(24)));
+        content.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        int height = Math.min(content.getMeasuredHeight(), Math.max(dp(48), getHeight() - dp(16)));
+        PopupWindow window = new PopupWindow(scroll, width, height, true);
+        popup = window;
+        window.setBackgroundDrawable(shape(surface, 20));
+        window.setElevation(dp(8));
+        window.setOutsideTouchable(true);
+        window.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+        window.setWindowLayoutType(WindowManager.LayoutParams.TYPE_APPLICATION_PANEL);
+        window.setOnDismissListener(() -> {
+            if (popup == window) popup = null;
+        });
+        int[] location = new int[2];
+        getLocationInWindow(location);
+        int x = location[0] + (centered ? (getWidth() - width) / 2 : getWidth() - width - dp(8));
+        int y = location[1] + (centered ? (getHeight() - height) / 2 : Math.min(dp(48), getHeight() - height));
+        try {
+            window.showAtLocation(this, Gravity.TOP | Gravity.LEFT, x, y);
+        } catch (WindowManager.BadTokenException | IllegalArgumentException e) {
+            dismissPopup();
+        }
+    }
+
+    private void dismissPopup() {
+        PopupWindow window = popup;
+        popup = null;
+        if (window != null) window.dismiss();
+    }
+
+    private void showSelection(String source) {
+        saveScroll();
+        closeReveal();
+        dismissPopup();
+        selecting = true;
+        renderGeneration++;
+        selectionSource = source;
+        segments = TextSegments.split(source);
+        selected = new boolean[segments.size()];
+        removeAllViews();
+        LinearLayout header = row();
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(icon(3, R.string.text_tools_back_to_cards, this::render), square());
+        TextView title = label(getContext().getString(R.string.text_tools_slide_select), 17);
+        title.setGravity(Gravity.CENTER);
+        header.addView(title, new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
+        header.addView(new View(getContext()), square());
+        addView(header, new LayoutParams(LayoutParams.MATCH_PARENT, dp(52)));
+        LinearLayout selectionActions = row();
+        TextView all = action(R.string.text_tools_select_all, () -> selectAll(true));
+        TextView none = action(R.string.text_tools_deselect_all, () -> selectAll(false));
+        selectionActions.addView(all, weighted());
+        selectionActions.addView(none, weighted());
+        addView(selectionActions);
+        selectionScroll = new ScrollView(getContext());
+        selectionScroll.setFillViewport(true);
+        selectionScroll.setBackground(shape(surface, 20));
+        flow = new FlowChips();
+        flow.setPadding(dp(10), dp(10), dp(10), dp(10));
+        for (int i = 0; i < segments.size(); i++) {
+            final int index = i;
+            TextView chip = chip(segments.get(i).text(source));
+            chip.setOnClickListener(view -> {
+                if (!active() || selected == null) return;
+                selected[index] = !selected[index];
+                updateSelection();
+            });
+            chip.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(View host,
+                        android.view.accessibility.AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.setClassName("android.widget.CheckBox");
+                    info.setCheckable(true);
+                    info.setChecked(selected != null && selected[index]);
+                }
+            });
+            flow.addView(chip, new ViewGroup.LayoutParams(LayoutParams.WRAP_CONTENT, dp(48)));
+        }
+        selectionScroll.addView(flow, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        LayoutParams selectParams = new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1);
+        selectParams.setMargins(dp(2), 0, dp(2), dp(8));
+        addView(selectionScroll, selectParams);
+        LinearLayout footer = row();
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        selectionPreview = label("", 15);
+        selectionPreview.setMaxLines(2);
+        selectionPreview.setEllipsize(TextUtils.TruncateAt.END);
+        selectionPreview.setPadding(dp(12), 0, dp(12), 0);
+        selectionPreview.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
+        footer.addView(selectionPreview, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        insertSelection = action(R.string.text_tools_insert_selection, () -> {
+            String text = TextSegments.selectedText(selectionSource, segments, selected);
+            if (!text.isEmpty()) listener.onInsert(text);
+        });
+        insertSelection.setBackground(shape(accent, 16));
+        insertSelection.setTextColor(background == Color.rgb(239, 240, 242) ? Color.WHITE : Color.rgb(17, 36, 28));
+        footer.addView(insertSelection, new LayoutParams(dp(88), dp(48)));
+        addView(footer, new LayoutParams(LayoutParams.MATCH_PARENT, dp(56)));
+        updateSelection();
+    }
+
+    private void selectAll(boolean value) {
+        if (selected == null) return;
+        Arrays.fill(selected, value);
+        updateSelection();
+    }
+
+    private void updateSelection() {
+        if (selected == null || flow == null) return;
+        for (int i = 0; i < selected.length; i++) {
+            TextView chip = (TextView) flow.getChildAt(i);
+            chip.setSelected(selected[i]);
+            chip.setTextColor(selected[i] ? accent : foreground);
+            GradientDrawable drawable = shape(selected[i] ? selectionColor : chipColor, 12);
+            if (selected[i]) drawable.setStroke(dp(1), accent);
+            chip.setBackground(drawable);
+        }
+        String text = TextSegments.selectedText(selectionSource, segments, selected);
+        selectionPreview.setText(text.isEmpty() ? getContext().getString(R.string.text_tools_selection_empty) : text);
+        selectionPreview.setContentDescription(getContext().getString(R.string.text_tools_selection_preview,
+                text.isEmpty() ? getContext().getString(R.string.text_tools_selection_empty) : text));
+        insertSelection.setEnabled(!text.isEmpty());
+        insertSelection.setAlpha(text.isEmpty() ? 0.4f : 1f);
     }
 
     private void edit(long id) {
+        saveScroll();
         Context context = getContext();
-        Intent intent = new Intent(context, QuickTextActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent intent = new Intent(context, QuickTextActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         if (id > 0) intent.putExtra(QuickTextActivity.EXTRA_RECORD_ID, id);
-        close();
         try {
             context.startActivity(intent);
+            close();
         } catch (RuntimeException e) {
             Toast.makeText(context, R.string.text_tools_open_error, Toast.LENGTH_LONG).show();
         }
@@ -256,14 +543,15 @@ public class TextToolsPanel extends LinearLayout {
         if (current != null) current.onClose();
     }
 
-    private void error() {
-        Toast.makeText(getContext(), R.string.text_tools_store_error, Toast.LENGTH_LONG).show();
+    private void closeReveal() {
+        if (openedRow == null) return;
+        CardRow row = openedRow;
+        openedRow = null;
+        row.reveal(false);
     }
 
-    private void empty(int resource) {
-        TextView text = label(getContext().getString(resource), 15);
-        text.setPadding(dp(12), dp(16), dp(12), dp(16));
-        content.addView(text);
+    private void error() {
+        Toast.makeText(getContext(), R.string.text_tools_store_error, Toast.LENGTH_LONG).show();
     }
 
     private TextView label(String text, int size) {
@@ -271,33 +559,59 @@ public class TextToolsPanel extends LinearLayout {
         view.setText(text);
         view.setTextColor(foreground);
         view.setTextSize(size);
+        view.setIncludeFontPadding(false);
         return view;
     }
 
-    private Button button(int label, Runnable action) {
-        Button button = new Button(getContext());
-        button.setText(label);
-        button.setTextColor(foreground);
-        button.setTextSize(14);
-        button.setAllCaps(false);
-        button.setMinHeight(dp(48));
-        button.setMinimumHeight(dp(48));
-        button.setMinWidth(0);
-        button.setMinimumWidth(0);
-        button.setPadding(dp(6), dp(4), dp(6), dp(4));
-        button.setBackground(card(false));
-        button.setOnClickListener(view -> {
-            if (active()) action.run();
+    private TextView action(int resource, Runnable runnable) {
+        TextView view = label(getContext().getString(resource), 15);
+        view.setGravity(Gravity.CENTER);
+        view.setMinHeight(dp(48));
+        view.setPadding(dp(8), dp(4), dp(8), dp(4));
+        view.setFocusable(true);
+        view.setBackgroundResource(android.R.drawable.list_selector_background);
+        view.setOnClickListener(ignored -> {
+            if (active()) runnable.run();
         });
-        return button;
+        view.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host,
+                    android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName("android.widget.Button");
+            }
+        });
+        return view;
     }
 
-    private GradientDrawable card(boolean selected) {
+    private View icon(int type, int description, Runnable runnable) {
+        IconView icon = new IconView(type);
+        icon.setContentDescription(getContext().getString(description));
+        icon.setFocusable(true);
+        icon.setOnClickListener(view -> {
+            if (active()) runnable.run();
+        });
+        return icon;
+    }
+
+    private TextView chip(String text) {
+        TextView chip = label(text, 16);
+        chip.setGravity(Gravity.CENTER);
+        chip.setSingleLine(true);
+        chip.setEllipsize(TextUtils.TruncateAt.END);
+        chip.setMaxWidth(dp(260));
+        chip.setMinWidth(dp(40));
+        chip.setMinHeight(dp(48));
+        chip.setPadding(dp(12), dp(8), dp(12), dp(8));
+        chip.setBackground(shape(chipColor, 12));
+        chip.setContentDescription(text);
+        chip.setFocusable(true);
+        return chip;
+    }
+
+    private GradientDrawable shape(int color, int radius) {
         GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(blend(background, foreground, selected ? 0.16f : 0.08f));
-        drawable.setCornerRadius(dp(14));
-        drawable.setStroke(dp(selected ? 2 : 1), selected ? accent
-                : blend(background, foreground, 0.25f));
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radius));
         return drawable;
     }
 
@@ -314,12 +628,342 @@ public class TextToolsPanel extends LinearLayout {
     }
 
     private LayoutParams weighted() {
-        LayoutParams params = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
-        params.setMargins(dp(2), dp(2), dp(2), dp(2));
-        return params;
+        return new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
+    }
+
+    private LayoutParams square() {
+        return new LayoutParams(dp(48), dp(48));
     }
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private static final class CardData {
+        final String text;
+        final long id;
+
+        CardData(String text, long id) {
+            this.text = text;
+            this.id = id;
+        }
+    }
+
+    private final class CardsAdapter extends BaseAdapter {
+        @Override public int getCount() { return cards.size(); }
+        @Override public Object getItem(int position) { return cards.get(position); }
+        @Override public long getItemId(int position) { return position; }
+        @Override public boolean areAllItemsEnabled() { return false; }
+        @Override public boolean isEnabled(int position) { return false; }
+        @Override public View getView(int position, View convertView, ViewGroup parent) {
+            CardRow row = convertView instanceof CardRow ? (CardRow) convertView : new CardRow();
+            row.bind(cards.get(position));
+            return row;
+        }
+    }
+
+    private final class CardRow extends FrameLayout {
+        private final LinearLayout front;
+        private final LinearLayout operations;
+        private final TextView body;
+        private final LinearLayout chips;
+        private CardData data;
+        private float downX;
+        private float downY;
+        private boolean eligible;
+        private boolean dragging;
+        private boolean opened;
+        private float startTranslation;
+        private boolean startedOpened;
+        private final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+
+        CardRow() {
+            super(TextToolsPanel.this.getContext());
+            setPadding(0, 0, 0, dp(8));
+            setClipChildren(true);
+            operations = row();
+            operations.setGravity(Gravity.CENTER_VERTICAL);
+            operations.setBackground(shape(chipColor, 18));
+            FrameLayout.LayoutParams operationParams = new FrameLayout.LayoutParams(dp(252), LayoutParams.MATCH_PARENT, Gravity.RIGHT);
+            addView(operations, operationParams);
+            front = new LinearLayout(getContext());
+            front.setOrientation(VERTICAL);
+            front.setBackground(shape(surface, 18));
+            front.setPadding(dp(10), dp(2), dp(4), dp(10));
+            LinearLayout headline = row();
+            headline.setGravity(Gravity.CENTER_VERTICAL);
+            body = label("", 18);
+            body.setSingleLine(true);
+            body.setEllipsize(TextUtils.TruncateAt.END);
+            body.setGravity(Gravity.CENTER_VERTICAL);
+            body.setPadding(dp(6), 0, dp(6), 0);
+            body.setFocusable(true);
+            body.setOnClickListener(view -> {
+                if (!active()) return;
+                if (opened) closeReveal();
+                else listener.onInsert(data.text);
+            });
+            headline.addView(body, new LinearLayout.LayoutParams(0, dp(48), 1));
+            headline.addView(icon(2, R.string.text_tools_card_more, () -> showCardMenu(data)), square());
+            front.addView(headline);
+            HorizontalScrollView strip = new HorizontalScrollView(getContext());
+            strip.setHorizontalScrollBarEnabled(false);
+            strip.setOverScrollMode(OVER_SCROLL_NEVER);
+            chips = row();
+            chips.setPadding(dp(4), dp(2), dp(6), 0);
+            strip.addView(chips);
+            front.addView(strip, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(50)));
+            addView(front, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        }
+
+        void bind(CardData card) {
+            if (data == card) return;
+            if (openedRow == this) openedRow = null;
+            reveal(false);
+            data = card;
+            body.setText(card.text);
+            body.setContentDescription(getContext().getString(R.string.text_tools_insert_card, card.text));
+            operations.removeAllViews();
+            operations.addView(action(card.id > 0 ? R.string.text_tools_edit : R.string.text_tools_add_to_phrases,
+                    () -> primaryAction(data)), weighted());
+            operations.addView(action(R.string.text_tools_select_words,
+                    () -> showSelection(data.text)), weighted());
+            operations.addView(action(R.string.text_tools_delete, () -> delete(data)), weighted());
+            chips.removeAllViews();
+            List<TextSegments.Segment> pieces = TextSegments.split(card.text);
+            boolean showChips = pieces.size() > 1;
+            ((View) chips.getParent()).setVisibility(showChips ? VISIBLE : GONE);
+            front.setPadding(dp(10), dp(showChips ? 2 : 6), dp(4), dp(10));
+            if (!showChips) return;
+            for (TextSegments.Segment segment : pieces) {
+                String text = segment.text(card.text);
+                TextView chip = chip(text);
+                chip.setOnClickListener(view -> {
+                    if (active()) listener.onInsert(text);
+                });
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(48));
+                params.setMargins(0, 0, dp(6), 0);
+                chips.addView(chip, params);
+            }
+            ((HorizontalScrollView) chips.getParent()).scrollTo(0, 0);
+        }
+
+        void reveal(boolean value) {
+            opened = value;
+            front.animate().cancel();
+            front.setTranslationX(value ? -revealWidth() : 0);
+            operations.setVisibility(value ? VISIBLE : INVISIBLE);
+            if (value) openedRow = this;
+        }
+
+        private int revealWidth() {
+            return Math.min(dp(252), Math.max(dp(144), getWidth() - dp(48)));
+        }
+
+        @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            ViewGroup.LayoutParams params = operations.getLayoutParams();
+            if (params.width != revealWidth()) {
+                params.width = revealWidth();
+                operations.setLayoutParams(params);
+            }
+            if (opened) front.setTranslationX(-revealWidth());
+        }
+
+        @Override public boolean onInterceptTouchEvent(MotionEvent event) {
+            if (!active()) return false;
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                downX = event.getX();
+                downY = event.getY();
+                dragging = false;
+                startedOpened = opened;
+                startTranslation = front.getTranslationX();
+                eligible = opened ? downY < dp(52) || downX >= getWidth() - revealWidth()
+                        : downY < dp(52) && downX < getWidth() - dp(52);
+            } else if (event.getActionMasked() == MotionEvent.ACTION_MOVE && eligible) {
+                float dx = event.getX() - downX;
+                float dy = event.getY() - downY;
+                if (Math.abs(dy) > slop && Math.abs(dy) >= Math.abs(dx)) eligible = false;
+                if ((startedOpened ? Math.abs(dx) > slop : dx < -slop)
+                        && Math.abs(dx) > Math.abs(dy) * 1.4f) {
+                    if (openedRow != this) closeReveal();
+                    dragging = true;
+                    operations.setVisibility(VISIBLE);
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            if (!dragging || !active()) return false;
+            if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                front.setTranslationX(Math.max(-revealWidth(), Math.min(0,
+                        startTranslation + event.getX() - downX)));
+            } else if (event.getActionMasked() == MotionEvent.ACTION_UP
+                    || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                float delta = event.getX() - downX;
+                boolean show = event.getActionMasked() == MotionEvent.ACTION_CANCEL ? startedOpened
+                        : startedOpened ? delta < dp(40) : delta < -dp(40);
+                if (openedRow == this && !show) openedRow = null;
+                reveal(show);
+                dragging = false;
+                getParent().requestDisallowInterceptTouchEvent(false);
+            }
+            return true;
+        }
+    }
+
+    private final class FlowChips extends ViewGroup {
+        private int anchor = -1;
+        private int focus = -1;
+        private boolean dragging;
+        private boolean[] beforeDrag;
+        private float downX;
+        private float downY;
+        private final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+
+        FlowChips() {
+            super(TextToolsPanel.this.getContext());
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int width = MeasureSpec.getSize(widthSpec);
+            int usable = Math.max(0, width - getPaddingLeft() - getPaddingRight());
+            int x = 0;
+            int y = getPaddingTop();
+            int rowHeight = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                child.measure(MeasureSpec.makeMeasureSpec(usable, MeasureSpec.AT_MOST),
+                        MeasureSpec.makeMeasureSpec(dp(48), MeasureSpec.EXACTLY));
+                if (x > 0 && x + child.getMeasuredWidth() > usable) {
+                    y += rowHeight + dp(8);
+                    x = 0;
+                    rowHeight = 0;
+                }
+                x += child.getMeasuredWidth() + dp(8);
+                rowHeight = Math.max(rowHeight, child.getMeasuredHeight());
+            }
+            setMeasuredDimension(width, resolveSize(y + rowHeight + getPaddingBottom(), heightSpec));
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int x = getPaddingLeft();
+            int y = getPaddingTop();
+            int rowHeight = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (x > getPaddingLeft() && x + child.getMeasuredWidth() > getWidth() - getPaddingRight()) {
+                    y += rowHeight + dp(8);
+                    x = getPaddingLeft();
+                    rowHeight = 0;
+                }
+                child.layout(x, y, x + child.getMeasuredWidth(), y + child.getMeasuredHeight());
+                x += child.getMeasuredWidth() + dp(8);
+                rowHeight = Math.max(rowHeight, child.getMeasuredHeight());
+            }
+        }
+
+        private int hit(float x, float y) {
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (x >= child.getLeft() && x <= child.getRight()
+                        && y >= child.getTop() && y <= child.getBottom()) return i;
+            }
+            return -1;
+        }
+
+        @Override public boolean onInterceptTouchEvent(MotionEvent event) {
+            if (!active() || selected == null) return false;
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                anchor = hit(event.getX(), event.getY());
+                focus = -1;
+                downX = event.getX();
+                downY = event.getY();
+                dragging = false;
+                beforeDrag = selected.clone();
+                if (anchor >= 0) getParent().requestDisallowInterceptTouchEvent(true);
+            } else if (event.getActionMasked() == MotionEvent.ACTION_MOVE && anchor >= 0) {
+                if (Math.abs(event.getX() - downX) > slop || Math.abs(event.getY() - downY) > slop) {
+                    dragging = true;
+                    return true;
+                }
+            } else if (event.getActionMasked() == MotionEvent.ACTION_UP
+                    || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                getParent().requestDisallowInterceptTouchEvent(false);
+            }
+            return false;
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            if (!dragging || !active() || selected == null) return false;
+            if (event.getActionMasked() == MotionEvent.ACTION_MOVE
+                    || event.getActionMasked() == MotionEvent.ACTION_UP) {
+                int target = hit(event.getX(), event.getY());
+                if (target >= 0 && target != focus) {
+                    focus = target;
+                    selected = TextSegments.range(segments.size(), anchor, focus);
+                    updateSelection();
+                }
+                if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                    float visibleY = event.getY() - selectionScroll.getScrollY();
+                    if (visibleY < dp(24)) selectionScroll.scrollBy(0, -dp(12));
+                    else if (visibleY > selectionScroll.getHeight() - dp(24)) selectionScroll.scrollBy(0, dp(12));
+                }
+            }
+            if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                selected = beforeDrag;
+                updateSelection();
+            }
+            if (event.getActionMasked() == MotionEvent.ACTION_UP
+                    || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                dragging = false;
+                anchor = -1;
+                beforeDrag = null;
+                getParent().requestDisallowInterceptTouchEvent(false);
+            }
+            return true;
+        }
+    }
+
+    private final class IconView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int type;
+
+        IconView(int type) {
+            super(TextToolsPanel.this.getContext());
+            this.type = type;
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float x = getWidth() / 2f;
+            float y = getHeight() / 2f;
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(type == 2 ? surface : chipColor);
+            canvas.drawCircle(x, y, dp(16), paint);
+            paint.setColor(foreground);
+            paint.setStrokeWidth(dp(2));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            if (type == 0) {
+                canvas.drawLine(x - dp(6), y + dp(2), x, y - dp(4), paint);
+                canvas.drawLine(x, y - dp(4), x + dp(6), y + dp(2), paint);
+            } else if (type == 3) {
+                canvas.drawLine(x + dp(3), y - dp(6), x - dp(3), y, paint);
+                canvas.drawLine(x - dp(3), y, x + dp(3), y + dp(6), paint);
+            } else {
+                for (int i = -1; i <= 1; i++) {
+                    canvas.drawCircle(x + (type == 1 ? dp(5) * i : 0),
+                            y + (type == 2 ? dp(5) * i : 0), dp(1), paint);
+                }
+            }
+        }
+
+        @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setClassName("android.widget.Button");
+        }
     }
 }

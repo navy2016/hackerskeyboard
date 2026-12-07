@@ -174,6 +174,13 @@ final class SettingsBackup {
                     if (!parser.getName().equals("string")) throw new IOException("Invalid preference type");
                     String value = parser.nextText();
                     if (value.length() > 4096) throw new IOException("Preference value too long");
+                    if (PopupSymbols.isPreference(key)) {
+                        try {
+                            PopupSymbols.parse(value, PopupSymbols.COMMA_KEY.equals(key));
+                        } catch (IllegalArgumentException e) {
+                            throw new IOException("Invalid popup symbol sequence", e);
+                        }
+                    }
                     if (rule.choices != null && !rule.choices.contains(value)) throw new IOException("Invalid preference option");
                     if (rule.min != null) {
                         String numeric = value.trim().replaceFirst("(?:\\s*ms|%)$", "").trim();

@@ -11,6 +11,15 @@ final class ChineseInput {
         singleQuoteOpen = true;
     }
 
+    String previewPunctuation(int code) {
+        boolean doubleQuote = doubleQuoteOpen;
+        boolean singleQuote = singleQuoteOpen;
+        String result = punctuation(code);
+        doubleQuoteOpen = doubleQuote;
+        singleQuoteOpen = singleQuote;
+        return result;
+    }
+
     String punctuation(int code) {
         switch (code) {
             case ',': return "，";

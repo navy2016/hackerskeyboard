@@ -75,6 +75,21 @@
             android:key="pref_render_mode"
             android:persistent="true"
             android:title="@string/title_render_mode" />
+        <org.pocketworkstation.pckeyboard.SymbolSequencePreference
+            android:key="pref_comma_popup_symbols"
+            android:defaultValue=""
+            android:title="@string/popup_comma_title"
+            android:summary="@string/popup_comma_summary"
+            android:dialogMessage="@string/popup_symbols_dialog"
+            android:persistent="true" />
+
+        <org.pocketworkstation.pckeyboard.SymbolSequencePreference
+            android:key="pref_period_popup_symbols"
+            android:defaultValue=""
+            android:title="@string/popup_period_title"
+            android:summary="@string/popup_period_summary"
+            android:dialogMessage="@string/popup_symbols_dialog"
+            android:persistent="true" />
     </PreferenceCategory>
 
 </PreferenceScreen>
