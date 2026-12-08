@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="text_history_settings">Clipboard and quick phrases</string>
+    <string name="clipboard_sync_title">Save system clipboard changes</string>
+    <string name="clipboard_sync_summary">Off by default. When this keyboard is visible in a non-private field, save accessible clipboard changes locally. Sensitive clips are excluded. Android does not expose existing system clipboard history. Turning this off stops recording without deleting saved items.</string>
+    <string name="clipboard_limit_title">Clipboard history limit</string>
+    <string name="clipboard_limit_summary">Default 100; choose 1–1000. The oldest entries are removed when reducing the limit. Saved history is local and excluded from backups.</string>
+    <string name="phrase_limit_title">Quick phrase limit</string>
+    <string name="phrase_limit_summary">Default 50; choose 1–1000. Reducing the limit never deletes existing phrases; it only restricts adding more.</string>
+    <string name="text_limit_invalid">Enter a whole number from 1 to 1000.</string>
+    <string name="pinyin_editor_unavailable">Pinyin is unavailable in this input field.</string>
+    <string name="text_tools_search">Search</string>
+    <string name="text_tools_search_hint">Search clipboard or quick phrases</string>
+    <string name="text_tools_search_empty">No matching text</string>
+    <string name="text_tools_search_clear">Clear search</string>
+    <string name="text_tools_search_apply">Show results in panel</string>
+    <string name="text_tools_search_filter">Search: %1$s</string>
+    <string name="text_tools_char_count">%1$d / %2$d characters</string>
+</resources>

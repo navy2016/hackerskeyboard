@@ -2,7 +2,7 @@
 <resources>
     <string name="text_tools_title">Clipboard and quick phrases</string>
     <string name="popup_clipboard_label">Clipboard</string>
-    <string name="text_tools_private_field">Unavailable in private input fields</string>
+    <string name="text_tools_private_field">Unavailable in password fields</string>
     <string name="text_tools_clipboard">Clipboard</string>
     <string name="text_tools_phrases">Quick phrases</string>
     <string name="text_tools_back">Back</string>
@@ -19,7 +19,7 @@
     <string name="text_tools_save_phrase">Save as phrase</string>
     <string name="text_tools_saved">Phrase saved</string>
     <string name="text_tools_clear_phrases_confirm">Delete all saved quick phrases? This cannot be undone.</string>
-    <string name="text_tools_clear_clipboard_confirm">Clear this keyboard’s temporary clipboard history? The system clipboard is unchanged.</string>
+    <string name="text_tools_clear_clipboard_confirm">Clear this keyboard’s clipboard history, including locally saved records? The system clipboard is unchanged.</string>
     <string name="text_tools_confirm_clear">Clear all</string>
     <string name="text_tools_cancel">Cancel</string>
     <string name="text_tools_save">Save</string>
@@ -36,7 +36,7 @@
     <string name="text_tools_add_phrase">Add phrase</string>
     <string name="text_tools_clear_tab">Clear current tab</string>
     <string name="text_tools_help">How to use</string>
-    <string name="text_tools_help_body">Tap a card to fill in its full text, or tap a chip to fill in just that fragment. Nothing is sent automatically.\n\nSwipe a card headline left, or use its more menu, to see actions. Scroll the chips sideways to see more fragments.\n\nLong-press a card or fragment to select from the full original text. In Select text, tap to insert immediately; tap again to deselect and undo that selection. Drag from an unselected chip to select a range, or from a selected chip to deselect and undo a range. Scroll from the gaps or margins. After moving the cursor or editing the field, return to the cards and start a new selection. Chinese text is split by character, not by meaning; links, email addresses and emoji stay together.\n\nOpening this panel captures the current clipboard text once. Sensitive clipboard text is not read or saved. Clipboard history stays in memory until deleted or the process ends. Saved phrases stay on this device and are excluded from backups.</string>
+    <string name="text_tools_help_body">Tap a card to fill in its full text, or tap a chip to fill in just that fragment. Nothing is sent automatically.\n\nSwipe a card headline left, or use its more menu, to see actions. Scroll the chips sideways to see more fragments.\n\nLong-press a card or fragment to select from the full original text. In Select text, tap to insert immediately; tap again to deselect and undo that selection. Drag from an unselected chip to select a range, or from a selected chip to deselect and undo a range. Scroll from the gaps or margins. After moving the cursor or editing the field, return to the cards and start a new selection. Chinese text is split by character, not by meaning; links, email addresses and emoji stay together.\n\nSearch from the toolbar; a filter is applied to the panel when you return. Done on the selection page returns to the keyboard without deleting inserted text.\n\nOpening this panel reads the current clipboard once. Sensitive clipboard text is not read or saved. Optional synchronization records accessible future changes locally while this keyboard is visible in a non-private field; Android does not provide existing system clipboard history. Disabled synchronization leaves only temporary new records in memory. Saved history and phrases stay on this device and are excluded from backups. Limits are configurable in Settings.</string>
     <string name="text_tools_add_to_phrases">Save as phrase</string>
     <string name="text_tools_selection_unavailable">This field does not support safe text selection. Tap a card or fragment to insert it.</string>
     <string name="text_tools_selection_changed">The cursor or text has changed. Return to the cards and start a new selection.</string>

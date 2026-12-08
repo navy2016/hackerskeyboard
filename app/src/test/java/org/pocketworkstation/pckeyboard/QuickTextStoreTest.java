@@ -7,6 +7,7 @@ import java.io.DataOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
@@ -79,16 +80,85 @@ public class QuickTextStoreTest {
         assertEquals(QuickTextStore.MAX_ENTRIES, store.list().size());
     }
 
+    @Test public void legacyVersionOnePreservesUnicodeIdsAndSequence() throws Exception {
+        File directory = temporary.newFolder();
+        File file = new File(directory, "phrases.bin");
+        String text = "旧短语\n第二行 😀";
+        byte[] legacy = record(0x51545854, 1, 8, 1, 7,
+                text.getBytes(StandardCharsets.UTF_8));
+        Files.write(file.toPath(), legacy);
+        QuickTextStore store = new QuickTextStore(directory, 1);
+        assertEquals(7, store.list().get(0).id);
+        assertEquals(text, store.list().get(0).text);
+        assertArrayEquals(legacy, Files.readAllBytes(file.toPath()));
+        store.update(7, "编辑 😀");
+        assertEquals("编辑 😀", new QuickTextStore(directory).list().get(0).text);
+        assertEquals(8, new QuickTextStore(directory, 2).add("next"));
+    }
+
+    @Test public void changedLimitsPreserveExistingPhrasesAndOnlyRestrictAdds() throws Exception {
+        File directory = temporary.newFolder();
+        File file = new File(directory, "phrases.bin");
+        QuickTextStore lower = new QuickTextStore(directory, 1);
+        long first = lower.add("first");
+        assertThrows(IOException.class, () -> lower.add("overflow"));
+        QuickTextStore higher = new QuickTextStore(directory, 3);
+        long second = higher.add("second");
+        long third = higher.add("third");
+        byte[] original = Files.readAllBytes(file.toPath());
+        assertEquals(3, lower.list().size());
+        assertArrayEquals(original, Files.readAllBytes(file.toPath()));
+        assertThrows(IOException.class, () -> lower.add("overflow"));
+        lower.update(second, "edited");
+        lower.delete(first);
+        assertEquals(2, higher.list().size());
+        assertEquals("edited", higher.list().get(0).text);
+        assertThrows(IOException.class, () -> lower.add("overflow"));
+        lower.delete(third);
+        assertThrows(IOException.class, () -> lower.add("still full"));
+        lower.delete(second);
+        assertTrue(lower.add("replacement") > third);
+    }
+
+    @Test public void configurableLimitAcceptsEndpointsAndRejectsOutsideRange() throws Exception {
+        File directory = temporary.newFolder();
+        assertEquals(50, QuickTextStore.MAX_ENTRIES);
+        assertTrue(new QuickTextStore(directory, 1).list().isEmpty());
+        assertTrue(new QuickTextStore(directory, 1000).list().isEmpty());
+        for (int limit : new int[] {Integer.MIN_VALUE, -1, 0, 1001, Integer.MAX_VALUE}) {
+            assertThrows(IllegalArgumentException.class, () -> new QuickTextStore(directory, limit));
+        }
+        assertThrows(IllegalArgumentException.class, () -> new QuickTextStore(null, 1));
+    }
+
+    @Test public void hardLimitCanBeReadEditedAndReducedByDefaultInstance() throws Exception {
+        File directory = temporary.newFolder();
+        File file = new File(directory, "phrases.bin");
+        writePhrases(file, 1000, "短语 😀");
+        QuickTextStore full = new QuickTextStore(directory, 1000);
+        QuickTextStore defaults = new QuickTextStore(directory);
+        assertEquals(1000, defaults.list().size());
+        assertThrows(IOException.class, () -> full.add("overflow"));
+        defaults.update(1000, "edited");
+        defaults.delete(1);
+        assertEquals(999, full.list().size());
+        assertEquals(1001, full.add("replacement"));
+        assertEquals(1000, defaults.list().size());
+    }
+
     @Test public void aggregateByteLimitKeepsLastValidFile() throws Exception {
         File directory = temporary.newFolder();
-        QuickTextStore store = new QuickTextStore(directory);
+        QuickTextStore store = new QuickTextStore(directory, 1000);
         String text = "中".repeat(QuickTextStore.MAX_TEXT_LENGTH);
         File file = new File(directory, "phrases.bin");
-        for (int i = 0; i < 42; i++) store.add(text);
+        assertEquals(16 * 1024 * 1024, QuickTextStore.MAX_FILE_BYTES);
+        int count = (QuickTextStore.MAX_FILE_BYTES - 20)
+                / (12 + text.getBytes(StandardCharsets.UTF_8).length);
+        writePhrases(file, count, text);
         byte[] original = Files.readAllBytes(file.toPath());
         assertThrows(IOException.class, () -> store.add(text));
         assertArrayEquals(original, Files.readAllBytes(file.toPath()));
-        assertEquals(42, store.list().size());
+        assertEquals(count, store.list().size());
         assertTrue(file.length() <= QuickTextStore.MAX_FILE_BYTES);
     }
 
@@ -114,7 +184,7 @@ public class QuickTextStoreTest {
             record(0x51545854, 2, 2, 1, 1, new byte[] {65}),
             record(0x51545854, 1, 0, 1, 1, new byte[] {65}),
             record(0x51545854, 1, 2, -1, 1, new byte[] {65}),
-            record(0x51545854, 1, 2, 51, 1, new byte[] {65}),
+            record(0x51545854, 1, 2, 1001, 1, new byte[] {65}),
             record(0x51545854, 1, 2, 1, 0, new byte[] {65}),
             record(0x51545854, 1, 2, 1, 2, new byte[] {65}),
             record(0x51545854, 1, 2, 1, 1, new byte[] {(byte) 0xc3, 0x28}),
@@ -170,16 +240,18 @@ public class QuickTextStoreTest {
 
     @Test public void clipboardDeduplicatesCapsAndNeverPersists() throws Exception {
         QuickTextStore.clearClipboard();
-        for (int i = 0; i < 25; i++) QuickTextStore.rememberClipboard("clip " + i);
-        assertEquals(20, QuickTextStore.clipboard().size());
-        assertEquals("clip 24", QuickTextStore.clipboard().get(0));
+        assertEquals(100, QuickTextStore.MAX_CLIPBOARD_ENTRIES);
+        for (int i = 0; i < 105; i++) QuickTextStore.rememberClipboard("clip " + i);
+        assertEquals(100, QuickTextStore.clipboard().size());
+        assertEquals("clip 104", QuickTextStore.clipboard().get(0));
+        assertEquals("clip 5", QuickTextStore.clipboard().get(99));
         QuickTextStore.rememberClipboard("clip 10");
-        assertEquals(20, QuickTextStore.clipboard().size());
+        assertEquals(100, QuickTextStore.clipboard().size());
         assertEquals("clip 10", QuickTextStore.clipboard().get(0));
         QuickTextStore.clipboard().clear();
-        assertEquals(20, QuickTextStore.clipboard().size());
+        assertEquals(100, QuickTextStore.clipboard().size());
         QuickTextStore.deleteClipboard("clip 10");
-        assertEquals(19, QuickTextStore.clipboard().size());
+        assertEquals(99, QuickTextStore.clipboard().size());
         assertThrows(IOException.class,
                 () -> QuickTextStore.rememberClipboard("x".repeat(8193)));
         QuickTextStore store = new QuickTextStore(temporary.newFolder());
@@ -196,6 +268,21 @@ public class QuickTextStoreTest {
         assertThrows(IOException.class, () -> store.delete(1));
         assertThrows(IOException.class, store::clear);
         assertArrayEquals(expected, Files.readAllBytes(file.toPath()));
+    }
+
+    private static void writePhrases(File file, int count, String text) throws Exception {
+        byte[] encoded = text.getBytes(StandardCharsets.UTF_8);
+        try (DataOutputStream output = new DataOutputStream(Files.newOutputStream(file.toPath()))) {
+            output.writeInt(0x51545854);
+            output.writeInt(1);
+            output.writeLong(count + 1L);
+            output.writeInt(count);
+            for (int i = 0; i < count; i++) {
+                output.writeLong(i + 1L);
+                output.writeInt(encoded.length);
+                output.write(encoded);
+            }
+        }
     }
 
     private static byte[] record(int magic, int version, long nextId, int count, long id,

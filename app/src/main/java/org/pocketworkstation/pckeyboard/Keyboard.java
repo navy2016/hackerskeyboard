@@ -969,7 +969,7 @@ public class Keyboard {
         }
         popup.mOrderedSymbolPopup = true;
         popup.mPopupTools = clipboard;
-        popup.mRowCount = PopupSymbols.rows(slots) + (clipboard ? 1 : 0);
+        popup.mRowCount = (slots + (clipboard ? 2 : 0) + PopupSymbols.COLUMNS - 1) / PopupSymbols.COLUMNS;
         popup.mLayoutRows = popup.mRowCount;
         popup.mLayoutColumns = columns;
         popup.mTotalWidth = columns * width;

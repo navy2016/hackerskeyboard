@@ -315,6 +315,18 @@
             />
     </PreferenceCategory>
 
+    <PreferenceCategory android:title="@string/text_history_settings">
+        <CheckBoxPreference android:key="pref_clipboard_sync"
+            android:defaultValue="false" android:persistent="true"
+            android:title="@string/clipboard_sync_title" android:summary="@string/clipboard_sync_summary" />
+        <org.pocketworkstation.pckeyboard.TextLimitPreference
+            android:key="pref_clipboard_limit" android:defaultValue="100" android:persistent="true"
+            android:title="@string/clipboard_limit_title" android:summary="@string/clipboard_limit_summary" />
+        <org.pocketworkstation.pckeyboard.TextLimitPreference
+            android:key="pref_phrase_limit" android:defaultValue="50" android:persistent="true"
+            android:title="@string/phrase_limit_title" android:summary="@string/phrase_limit_summary" />
+    </PreferenceCategory>
+
     <PreferenceCategory
             android:title="@string/title_debugging"
             android:key="debugging">

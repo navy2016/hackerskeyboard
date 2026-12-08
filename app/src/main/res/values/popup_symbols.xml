@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="popup_comma_title">Comma long-press symbols</string>
-    <string name="popup_comma_summary">Up to 13 symbols in your order, in two rows of up to 7 cells. A separate action row provides Settings and text tools; text tools aligns with your long press. Leave empty for defaults.</string>
+    <string name="popup_comma_summary">Up to 13 symbols in your order, in two rows of up to 7 cells. Settings and text tools are inserted into the grid, with text tools aligned to your long press. The default fits two rows; legacy 13-symbol sequences keep every symbol. Leave empty for defaults.</string>
     <string name="popup_period_title">Period long-press symbols</string>
     <string name="popup_period_summary">Up to 14 symbols in your order, from left to right and top to bottom. Two rows, up to 7 cells each. Leave empty for defaults.</string>
     <string name="popup_symbols_dialog">Enter individual symbols without spaces. Each symbol occupies one cell; duplicates are kept. Pinyin uses full-width punctuation and English uses half-width punctuation for both display and output. Clear the field to restore defaults.</string>

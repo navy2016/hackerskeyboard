@@ -19,14 +19,16 @@ import java.util.Set;
 public final class QuickTextStore {
     public static final int MAX_ENTRIES = 50;
     public static final int MAX_TEXT_LENGTH = 8192;
-    public static final int MAX_FILE_BYTES = 1024 * 1024;
-    public static final int MAX_CLIPBOARD_ENTRIES = 20;
+    public static final int MAX_FILE_BYTES = 16 * 1024 * 1024;
+    public static final int MAX_CLIPBOARD_ENTRIES = 100;
+    private static final int HARD_LIMIT = 1000;
     private static final int MAGIC = 0x51545854;
     private static final int VERSION = 1;
     private static final Object LOCK = new Object();
     private static final List<String> CLIPBOARD = new ArrayList<>();
     private final File directory;
     private final File file;
+    private final int maxEntries;
 
     public static final class Entry {
         public final long id;
@@ -44,8 +46,16 @@ public final class QuickTextStore {
     }
 
     public QuickTextStore(File directory) {
+        this(directory, MAX_ENTRIES);
+    }
+
+    public QuickTextStore(File directory, int maxEntries) {
         if (directory == null) throw new IllegalArgumentException("Missing directory");
+        if (maxEntries < 1 || maxEntries > HARD_LIMIT) {
+            throw new IllegalArgumentException("Invalid phrase limit");
+        }
         this.directory = directory;
+        this.maxEntries = maxEntries;
         file = new File(directory, "phrases.bin");
     }
 
@@ -59,7 +69,7 @@ public final class QuickTextStore {
         synchronized (LOCK) {
             State state = read();
             validateText(text);
-            if (state.entries.size() >= MAX_ENTRIES || state.nextId == Long.MAX_VALUE) {
+            if (state.entries.size() >= maxEntries || state.nextId == Long.MAX_VALUE) {
                 throw new IOException("Phrase limit exceeded");
             }
             long id = state.nextId++;
@@ -118,11 +128,16 @@ public final class QuickTextStore {
     }
 
     public static void rememberClipboard(String text) throws IOException {
+        rememberClipboard(text, MAX_CLIPBOARD_ENTRIES);
+    }
+
+    public static void rememberClipboard(String text, int limit) throws IOException {
+        if (limit < 1 || limit > HARD_LIMIT) throw new IOException("Invalid clipboard limit");
         validateText(text);
         synchronized (LOCK) {
             CLIPBOARD.remove(text);
             CLIPBOARD.add(0, text);
-            while (CLIPBOARD.size() > MAX_CLIPBOARD_ENTRIES) {
+            while (CLIPBOARD.size() > limit) {
                 CLIPBOARD.remove(CLIPBOARD.size() - 1);
             }
         }
@@ -171,7 +186,7 @@ public final class QuickTextStore {
             }
             state.nextId = input.readLong();
             int count = input.readInt();
-            if (state.nextId < 1 || count < 0 || count > MAX_ENTRIES) {
+            if (state.nextId < 1 || count < 0 || count > HARD_LIMIT) {
                 throw new IOException("Invalid phrase header");
             }
             long remaining = size - 20;

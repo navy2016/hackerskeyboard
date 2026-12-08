@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="popup_comma_title">逗号长按符号</string>
-    <string name="popup_comma_summary">按输入顺序排列，最多 13 个符号，两行每行最多 7 格。独立操作条保留设置和文本工具，文本工具默认对齐长按落点。留空恢复默认。</string>
+    <string name="popup_comma_summary">按输入顺序排列，最多 13 个符号，两行每行最多 7 格。设置和文本工具嵌入符号网格，工具默认对齐长按落点。默认两行；旧版 13 符号配置保留全部字符。留空恢复默认。</string>
     <string name="popup_period_title">句号长按符号</string>
     <string name="popup_period_summary">按输入顺序从左到右、从上到下排列，最多 14 个符号。最多两行，每行 7 格，留空恢复默认。</string>
     <string name="popup_symbols_dialog">连续输入独立符号，不加空格。每个符号占一格，重复符号也保留。拼音模式显示并输出全角标点，英文模式使用半角标点；清空可恢复默认。</string>

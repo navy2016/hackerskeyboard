@@ -1,8 +1,5 @@
 package org.pocketworkstation.pckeyboard;
 
-import android.content.ClipData;
-import android.content.ClipDescription;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Canvas;
@@ -47,6 +44,15 @@ public class TextToolsPanel extends LinearLayout {
     }
 
     private static boolean lastPhrases;
+    private static final String[] SEARCH = {"", ""};
+    private TextView selectionDone;
+
+    static void setSearchFilter(boolean phrases, String query) {
+        SEARCH[phrases ? 1 : 0] = TextSearch.query(query);
+        lastPhrases = phrases;
+        LAST_POSITION[phrases ? 1 : 0] = 0;
+        LAST_OFFSET[phrases ? 1 : 0] = 0;
+    }
     private static final int[] LAST_POSITION = new int[2];
     private static final int[] LAST_OFFSET = new int[2];
     private Listener listener;
@@ -78,10 +84,11 @@ public class TextToolsPanel extends LinearLayout {
     private boolean[] appliedSelection;
     private boolean selectionLocked;
 
-    public TextToolsPanel(Context context, Listener listener, boolean allowClipboardCapture) {
+    public TextToolsPanel(Context context, Listener listener, boolean allowClipboardPersistence) {
         super(context);
         this.listener = listener;
-        store = new QuickTextStore(new File(context.getNoBackupFilesDir(), "quick-text"));
+        store = new QuickTextStore(new File(context.getNoBackupFilesDir(), "quick-text"),
+                TextToolsPreferences.phraseLimit(context));
         int theme = KeyboardTheme.current(context);
         int base = KeyboardTheme.background(context, theme);
         boolean light = Color.red(base) * 0.299 + Color.green(base) * 0.587
@@ -100,7 +107,7 @@ public class TextToolsPanel extends LinearLayout {
         if (Build.VERSION.SDK_INT >= 26) {
             setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         }
-        if (allowClipboardCapture) captureClipboard();
+        captureNotice = ClipboardAccess.capture(context, false, allowClipboardPersistence);
         render();
     }
 
@@ -145,42 +152,6 @@ public class TextToolsPanel extends LinearLayout {
                 && isShown() && getWindowVisibility() == VISIBLE;
     }
 
-    private void captureClipboard() {
-        try {
-            ClipboardManager manager = (ClipboardManager) getContext()
-                    .getSystemService(Context.CLIPBOARD_SERVICE);
-            if (manager == null) return;
-            ClipDescription description = manager.getPrimaryClipDescription();
-            if (description == null) return;
-            if (sensitive(description)) {
-                captureNotice = R.string.text_tools_clipboard_sensitive;
-                return;
-            }
-            if (!description.hasMimeType("text/plain")
-                    && !description.hasMimeType("text/html")) return;
-            ClipData clip = manager.getPrimaryClip();
-            if (clip == null || clip.getItemCount() == 0) return;
-            if (sensitive(clip.getDescription())) {
-                captureNotice = R.string.text_tools_clipboard_sensitive;
-                return;
-            }
-            CharSequence text = clip.getItemAt(0).getText();
-            if (text == null || text.length() == 0) return;
-            if (text.length() > QuickTextStore.MAX_TEXT_LENGTH) {
-                captureNotice = R.string.text_tools_clipboard_too_long;
-                return;
-            }
-            QuickTextStore.rememberClipboard(text.toString());
-        } catch (IOException | RuntimeException e) {
-            captureNotice = R.string.text_tools_clipboard_unavailable;
-        }
-    }
-
-    private static boolean sensitive(ClipDescription description) {
-        return description != null && description.getExtras() != null
-                && description.getExtras().getBoolean("android.content.extra.IS_SENSITIVE", false);
-    }
-
     private void render() {
         if (released) return;
         dismissPopup();
@@ -215,21 +186,39 @@ public class TextToolsPanel extends LinearLayout {
         FrameLayout.LayoutParams tabParams = new FrameLayout.LayoutParams(dp(216), dp(38), Gravity.CENTER);
         center.addView(tabs, tabParams);
         header.addView(center, new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
+        header.addView(icon(8, R.string.text_tools_search, this::search), square());
         header.addView(icon(1, R.string.text_tools_more, this::showTopMenu), square());
         addView(header, new LayoutParams(LayoutParams.MATCH_PARENT, dp(52)));
 
+        String query = SEARCH[phrases ? 1 : 0];
+        if (!query.isEmpty()) {
+            LinearLayout filter = row();
+            TextView text = label(getContext().getString(R.string.text_tools_search_filter, query), 13);
+            text.setSingleLine(true);
+            text.setEllipsize(TextUtils.TruncateAt.END);
+            filter.addView(text, new LayoutParams(0, dp(40), 1));
+            filter.addView(action(R.string.text_tools_search_clear, () -> {
+                setSearchFilter(phrases, ""); render();
+            }));
+            addView(filter);
+        }
         cards.clear();
         int emptyMessage = phrases ? R.string.text_tools_phrases_empty : R.string.text_tools_clipboard_empty;
         try {
             if (phrases) {
-                for (QuickTextStore.Entry entry : store.list()) cards.add(new CardData(entry.text, entry.id));
+                for (QuickTextStore.Entry entry : store.list()) {
+                    if (TextSearch.matches(entry.text, query)) cards.add(new CardData(entry.text, entry.id));
+                }
             } else {
-                for (String text : QuickTextStore.clipboard()) cards.add(new CardData(text, -1));
+                for (String text : ClipboardAccess.list(getContext())) {
+                    if (TextSearch.matches(text, query)) cards.add(new CardData(text, -1));
+                }
                 if (captureNotice != 0) emptyMessage = captureNotice;
             }
         } catch (IOException e) {
             emptyMessage = R.string.text_tools_store_error;
         }
+        if (!query.isEmpty() && cards.isEmpty()) emptyMessage = R.string.text_tools_search_empty;
         FrameLayout container = new FrameLayout(getContext());
         list = new ListView(getContext());
         list.setDivider(null);
@@ -303,6 +292,10 @@ public class TextToolsPanel extends LinearLayout {
         lastPhrases = phrases;
     }
 
+    void clipboardChanged() {
+        if (active() && !selecting && !phrases) refresh();
+    }
+
     private void refresh() {
         saveScroll();
         render();
@@ -354,7 +347,7 @@ public class TextToolsPanel extends LinearLayout {
     private void delete(CardData data) {
         try {
             if (data.id > 0) store.delete(data.id);
-            else QuickTextStore.deleteClipboard(data.text);
+            else ClipboardAccess.delete(getContext(), data.text);
             refresh();
         } catch (IOException e) {
             error();
@@ -373,7 +366,7 @@ public class TextToolsPanel extends LinearLayout {
         buttons.addView(menuAction(R.string.text_tools_confirm_clear, () -> {
             try {
                 if (clearPhrases) store.clear();
-                else QuickTextStore.clearClipboard();
+                else ClipboardAccess.clear(getContext());
                 LAST_POSITION[clearPhrases ? 1 : 0] = 0;
                 LAST_OFFSET[clearPhrases ? 1 : 0] = 0;
                 render();
@@ -485,7 +478,9 @@ public class TextToolsPanel extends LinearLayout {
         TextView title = label(getContext().getString(R.string.text_tools_slide_select), 17);
         title.setGravity(Gravity.CENTER);
         header.addView(title, new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
-        header.addView(new View(getContext()), square());
+        selectionDone = action(R.string.text_tools_done, this::close);
+        selectionDone.setVisibility(View.INVISIBLE);
+        header.addView(selectionDone, new LayoutParams(dp(64), dp(48)));
         addView(header, new LayoutParams(LayoutParams.MATCH_PARENT, dp(48)));
         selectionScroll = new ScrollView(getContext());
         selectionScroll.setFillViewport(true);
@@ -532,6 +527,9 @@ public class TextToolsPanel extends LinearLayout {
                 Toast.makeText(getContext(), R.string.text_tools_selection_changed, Toast.LENGTH_LONG).show();
             }
         }
+        boolean hasSelection = false;
+        for (boolean value : selected) hasSelection |= value;
+        if (selectionDone != null) selectionDone.setVisibility(hasSelection ? View.VISIBLE : View.INVISIBLE);
         for (int i = 0; i < selected.length; i++) {
             TextView chip = (TextView) flow.getChildAt(i);
             chip.setSelected(selected[i]);
@@ -540,6 +538,22 @@ public class TextToolsPanel extends LinearLayout {
             if (selected[i]) drawable.setStroke(dp(1), accent);
             chip.setBackground(new InsetDrawable(drawable, 0, dp(2), 0, dp(2)));
             chip.setEnabled(!selectionLocked);
+        }
+    }
+
+    private void search() {
+        saveScroll();
+        Context context = getContext();
+        Intent intent = new Intent(context, QuickTextActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(QuickTextActivity.EXTRA_SEARCH, true)
+                .putExtra(QuickTextActivity.EXTRA_SEARCH_CLIPBOARD, !phrases);
+        String token = context instanceof LatinIME ? ((LatinIME) context).prepareTextToolsReturn() : null;
+        if (token != null) intent.putExtra(QuickTextActivity.EXTRA_RETURN_TOKEN, token);
+        try { context.startActivity(intent); dismissPopup(); close(); }
+        catch (RuntimeException e) {
+            if (context instanceof LatinIME) ((LatinIME) context).cancelTextToolsReturn(token);
+            Toast.makeText(context, R.string.text_tools_open_error, Toast.LENGTH_LONG).show();
         }
     }
 
@@ -1067,6 +1081,10 @@ public class TextToolsPanel extends LinearLayout {
                 canvas.drawLine(x - dp(3), y - dp(4), x + dp(3), y - dp(4), paint);
                 canvas.drawLine(x, y - dp(4), x, y + dp(4), paint);
                 canvas.drawLine(x - dp(3), y + dp(4), x + dp(3), y + dp(4), paint);
+            } else if (type == 8) {
+                paint.setStyle(Paint.Style.STROKE);
+                canvas.drawCircle(x - dp(2), y - dp(2), dp(5), paint);
+                canvas.drawLine(x + dp(2), y + dp(2), x + dp(7), y + dp(7), paint);
             } else if (type == 7) {
                 paint.setStyle(Paint.Style.STROKE);
                 canvas.drawRect(x - dp(5), y - dp(4), x + dp(5), y + dp(7), paint);

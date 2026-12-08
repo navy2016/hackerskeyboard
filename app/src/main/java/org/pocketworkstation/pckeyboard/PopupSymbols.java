@@ -44,7 +44,7 @@ final class PopupSymbols {
             catch (IllegalArgumentException ignored) { }
         }
         String defaults = comma
-                ? (chinese ? "，、；：？！“”‘’（）《" : ",;:?!\"'()[]<>")
+                ? (chinese ? "，、；：？！“”‘’（）" : ",;:?!\"'()[]/")
                 : (chinese ? "。…·？！；：、，（）【】—" : ".?!;:,()[]{}~-");
         return forMode(parse(defaults, comma), chinese);
     }

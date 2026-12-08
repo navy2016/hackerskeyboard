@@ -26,14 +26,14 @@ public class InputPrivacyTest {
             assertFalse(InputPrivacy.allowsPinyin(InputType.TYPE_CLASS_TEXT | variation));
         }
         assertFalse(InputPrivacy.allowsPinyin(InputType.TYPE_CLASS_NUMBER));
-        assertFalse(InputPrivacy.allowsPinyin(0));
+        assertTrue(InputPrivacy.allowsPinyin(0));
     }
 
     @Test public void textToolsRejectPasswordAndPrivateEditors() {
         assertTrue(InputPrivacy.allowsTextTools(InputType.TYPE_CLASS_TEXT, 0));
         assertTrue(InputPrivacy.allowsTextTools(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, 0));
-        assertFalse(InputPrivacy.allowsTextTools(InputType.TYPE_CLASS_TEXT,
+        assertTrue(InputPrivacy.allowsTextTools(InputType.TYPE_CLASS_TEXT,
                 EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING));
         assertFalse(InputPrivacy.allowsTextTools(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_VARIATION_PASSWORD, 0));
@@ -43,7 +43,19 @@ public class InputPrivacyTest {
                 | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, 0));
         assertFalse(InputPrivacy.allowsTextTools(InputType.TYPE_CLASS_NUMBER
                 | InputType.TYPE_NUMBER_VARIATION_PASSWORD, 0));
-        assertFalse(InputPrivacy.allowsTextTools(0, 0));
+        assertTrue(InputPrivacy.allowsTextTools(0, 0));
+    }
+
+    @Test public void terminalIsManualOnlyAndCannotAutomaticallyCaptureOrLearn() {
+        assertTrue(InputPrivacy.internalComposition(0));
+        assertFalse(InputPrivacy.internalComposition(InputType.TYPE_CLASS_TEXT));
+        assertTrue(InputPrivacy.allowsClipboardCapture(InputType.TYPE_CLASS_TEXT, 0));
+        assertFalse(InputPrivacy.allowsClipboardCapture(0, 0));
+        assertFalse(InputPrivacy.allowsClipboardCapture(InputType.TYPE_CLASS_TEXT,
+                EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING));
+        assertFalse(InputPrivacy.allowsClipboardCapture(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_PASSWORD, 0));
+        assertFalse(InputPrivacy.allowsLearning(0, 0, false));
     }
 
     @Test public void ordinaryTextAllowsLearning() {

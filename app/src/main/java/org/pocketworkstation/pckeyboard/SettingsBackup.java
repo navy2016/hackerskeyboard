@@ -174,6 +174,12 @@ final class SettingsBackup {
                     if (!parser.getName().equals("string")) throw new IOException("Invalid preference type");
                     String value = parser.nextText();
                     if (value.length() > 4096) throw new IOException("Preference value too long");
+                    if (TextToolsPreferences.CLIP_LIMIT.equals(key) || TextToolsPreferences.PHRASE_LIMIT.equals(key)) {
+                        try {
+                            int count = Integer.parseInt(value);
+                            if (count < 1 || count > 1000) throw new NumberFormatException();
+                        } catch (NumberFormatException e) { throw new IOException("Invalid text history limit", e); }
+                    }
                     if (PopupSymbols.isPreference(key)) {
                         try {
                             PopupSymbols.parse(value, PopupSymbols.COMMA_KEY.equals(key));

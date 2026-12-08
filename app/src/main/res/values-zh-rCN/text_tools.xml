@@ -2,7 +2,7 @@
 <resources>
     <string name="text_tools_title">剪贴板与快捷发送</string>
     <string name="popup_clipboard_label">剪贴板</string>
-    <string name="text_tools_private_field">隐私输入中不可用</string>
+    <string name="text_tools_private_field">密码输入框中不可用</string>
     <string name="text_tools_clipboard">剪贴板</string>
     <string name="text_tools_phrases">快捷发送</string>
     <string name="text_tools_back">返回</string>
@@ -19,7 +19,7 @@
     <string name="text_tools_save_phrase">保存为快捷短语</string>
     <string name="text_tools_saved">短语已保存</string>
     <string name="text_tools_clear_phrases_confirm">清空所有已保存的快捷短语？此操作无法撤销。</string>
-    <string name="text_tools_clear_clipboard_confirm">清空本输入法的临时剪贴板历史？系统剪贴板不会改变。</string>
+    <string name="text_tools_clear_clipboard_confirm">清空本输入法的全部剪贴板历史，包括本地保存的记录？系统剪贴板不会改变。</string>
     <string name="text_tools_confirm_clear">确认清空</string>
     <string name="text_tools_cancel">取消</string>
     <string name="text_tools_save">保存</string>
@@ -36,7 +36,7 @@
     <string name="text_tools_add_phrase">新增短语</string>
     <string name="text_tools_clear_tab">清空当前标签</string>
     <string name="text_tools_help">使用说明</string>
-    <string name="text_tools_help_body">点卡片正文填入完整文字，点下方片段只填入该片段，不会自动发送。\n\n向左滑动卡片正文或点卡片右侧更多，可展开操作。下方片段可左右滑动浏览。\n\n长按卡片正文或下方片段，可对完整原文选词。进入选词后，点选即填入，再点取消撤销；从未选片段起滑可连续选中，从已选片段起滑可连续取消并撤销，从间隙或边缘可上下滚动。移动光标或编辑输入框内容后，需返回列表重新选词。中文按字拆分，不做语义分词；链接、邮箱和表情保留完整。\n\n每次打开面板只采集一次当前剪贴板文字，标记为敏感的内容不会读取或保存。剪贴板历史仅留在内存中，删除或进程结束后消失。快捷短语仅存储在本机，不参与备份。</string>
+    <string name="text_tools_help_body">点卡片正文填入完整文字，点下方片段只填入该片段，不会自动发送。\n\n向左滑动卡片正文或点卡片右侧更多，可展开操作。下方片段可左右滑动浏览。\n\n长按卡片正文或下方片段，可对完整原文选词。进入选词后，点选即填入，再点取消撤销；从未选片段起滑可连续选中，从已选片段起滑可连续取消并撤销，从间隙或边缘可上下滚动。移动光标或编辑输入框内容后，需返回列表重新选词。中文按字拆分，不做语义分词；链接、邮箱和表情保留完整。\n\n顶部搜索可筛选剪贴板或快捷短语，返回面板后显示匹配项。选词页的完成按钮返回主键盘，不删除已填文字。\n\n打开面板读取一次当前剪贴板，敏感内容不会读取或保存。同步开关可记录本键盘在非隐私输入框可见时的后续可读变化；Android 不提供系统已有历史列表。关闭同步时，新记录仅暂存在内存。已有历史和快捷短语保存在本机，不参与备份；条数上限可在设置中修改。</string>
     <string name="text_tools_add_to_phrases">保存为快捷短语</string>
     <string name="text_tools_selection_unavailable">当前输入框不支持安全选词，请点按卡片或片段填入。</string>
     <string name="text_tools_selection_changed">输入位置或内容已变化，请返回后重新选词。</string>

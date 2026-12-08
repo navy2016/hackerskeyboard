@@ -31,7 +31,7 @@ public class PopupSymbolsTest {
         }
     }
 
-    @Test public void commaReservesFirstCellAndPeriodCanUseAllFourteen() {
+    @Test public void commaPreservesLegacyThirteenAndPeriodCanUseAllFourteen() {
         assertEquals(13, PopupSymbols.parse("!".repeat(13), true).size());
         assertThrows(IllegalArgumentException.class, () -> PopupSymbols.parse("!".repeat(14), true));
         assertEquals(14, PopupSymbols.parse("!".repeat(14), false).size());
@@ -59,7 +59,7 @@ public class PopupSymbolsTest {
         for (boolean comma : new boolean[]{true, false}) {
             for (boolean chinese : new boolean[]{true, false}) {
                 List<String> defaults = PopupSymbols.resolve("", comma, chinese);
-                assertEquals(comma ? 13 : 14, defaults.size());
+                assertEquals(comma ? 12 : 14, defaults.size());
                 assertEquals(defaults, PopupSymbols.resolve("bad setting", comma, chinese));
             }
         }

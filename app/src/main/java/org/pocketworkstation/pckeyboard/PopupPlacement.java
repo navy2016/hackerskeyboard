@@ -7,16 +7,24 @@ final class PopupPlacement {
     final int keyWidth;
     final int keyHeight;
     final int symbolCount;
+    private final int toolsSlot;
+    private final int settingsSlot;
 
-    private PopupPlacement(int windowX, int textToolsColumn, int keyWidth, int keyHeight,
-            int symbolCount) {
+    private PopupPlacement(int windowX, int preferredColumn, int keyWidth, int keyHeight, int count) {
         this.windowX = windowX;
-        this.textToolsColumn = textToolsColumn;
-        settingsColumn = textToolsColumn == PopupSymbols.COLUMNS - 1
-                ? textToolsColumn - 1 : textToolsColumn + 1;
         this.keyWidth = keyWidth;
         this.keyHeight = keyHeight;
-        this.symbolCount = symbolCount;
+        symbolCount = count;
+        int slots = count + 2;
+        int row = (slots - 1) / PopupSymbols.COLUMNS;
+        int cells = slots - row * PopupSymbols.COLUMNS;
+        if (cells < 2) { row--; cells = PopupSymbols.COLUMNS; }
+        int column = Math.max(0, Math.min(cells - 1, preferredColumn));
+        int neighbour = column == cells - 1 ? column - 1 : column + 1;
+        textToolsColumn = column;
+        settingsColumn = neighbour;
+        toolsSlot = row * PopupSymbols.COLUMNS + column;
+        settingsSlot = row * PopupSymbols.COLUMNS + neighbour;
     }
 
     static PopupPlacement calculate(int windowWidth, int popupWidth, int contentLeft,
@@ -32,40 +40,34 @@ final class PopupPlacement {
         return new PopupPlacement(x, column, keyWidth, keyHeight, symbolCount);
     }
 
-    int keyX(int index) {
-        int column = index < symbolCount ? index % PopupSymbols.COLUMNS
-                : index == symbolCount ? textToolsColumn : settingsColumn;
-        return column * keyWidth;
+    private int slot(int index) {
+        if (index < 0 || index > symbolCount + 1) throw new IllegalArgumentException("Invalid key");
+        if (index == symbolCount) return toolsSlot;
+        if (index == symbolCount + 1) return settingsSlot;
+        int position = index;
+        int first = Math.min(toolsSlot, settingsSlot);
+        int second = Math.max(toolsSlot, settingsSlot);
+        if (position >= first) position++;
+        if (position >= second) position++;
+        return position;
     }
 
-    int symbolRows() {
-        return PopupSymbols.rows(symbolCount);
-    }
-
-    int keyY(int index) {
-        return (index < symbolCount ? index / PopupSymbols.COLUMNS : symbolRows()) * keyHeight;
-    }
-
-    int height() {
-        return (symbolRows() + 1) * keyHeight;
-    }
+    int keyX(int index) { return slot(index) % PopupSymbols.COLUMNS * keyWidth; }
+    int keyY(int index) { return slot(index) / PopupSymbols.COLUMNS * keyHeight; }
+    int height() { return ((symbolCount + 2 + PopupSymbols.COLUMNS - 1) / PopupSymbols.COLUMNS) * keyHeight; }
 
     int keyIndexAt(int x, int y) {
         if (x < 0 || x >= PopupSymbols.COLUMNS * keyWidth || y < 0 || y >= height()) return -1;
-        int column = x / keyWidth;
-        int row = y / keyHeight;
-        if (row < symbolRows()) {
-            int index = row * PopupSymbols.COLUMNS + column;
-            return index < symbolCount ? index : -1;
-        }
-        if (column == textToolsColumn) return symbolCount;
-        return column == settingsColumn ? symbolCount + 1 : -1;
+        int cell = y / keyHeight * PopupSymbols.COLUMNS + x / keyWidth;
+        if (cell >= symbolCount + 2) return -1;
+        if (cell == toolsSlot) return symbolCount;
+        if (cell == settingsSlot) return symbolCount + 1;
+        return cell - (cell > toolsSlot ? 1 : 0) - (cell > settingsSlot ? 1 : 0);
     }
 
     static int gestureOffset(int origin, int target, int initialPointer) {
         return origin + target - initialPointer;
     }
-
     static int translate(int pointer, int origin, int gestureOffset) {
         return pointer - origin + gestureOffset;
     }
