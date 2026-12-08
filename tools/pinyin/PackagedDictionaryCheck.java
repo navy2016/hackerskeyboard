@@ -35,6 +35,23 @@ public final class PackagedDictionaryCheck {
         check(engine, "zhongguo", "中国");
         check(engine, "xi'an", "西安");
         check(engine, "nv", "女");
+        for (ShuangpinScheme scheme : ShuangpinScheme.values()) {
+            if (scheme == ShuangpinScheme.FULL) continue;
+            long started = System.nanoTime();
+            PinyinEngine view = engine.forScheme(scheme);
+            String hello = scheme.encode("ni") + scheme.encode("hao");
+            check(view, hello, "你好");
+            check(view, scheme.encode("zhong") + scheme.encode("guo"), "中国");
+            check(view, scheme.encode("xi") + "'" + scheme.encode("an"), "西安");
+            check(view, scheme.encode("nv"), "女");
+            check(view, scheme.encode("shuang").repeat(32), "双".repeat(32));
+            if (view.suggest(hello, 64).stream().noneMatch(c -> c.text.equals("你") && c.consumed == 2)) {
+                throw new IllegalStateException("Wrong raw-key partial consumption: " + scheme);
+            }
+            long elapsed = (System.nanoTime() - started) / 1000000;
+            if (elapsed > 5000) throw new IllegalStateException("Unbounded scheme index/query time: " + scheme);
+            System.out.println("Packaged " + scheme + " dictionary verified, index and queries ms=" + elapsed);
+        }
         byte[] digest = MessageDigest.getInstance("SHA-256").digest(packaged);
         StringBuilder hex = new StringBuilder();
         for (byte value : digest) hex.append(String.format("%02x", value & 255));

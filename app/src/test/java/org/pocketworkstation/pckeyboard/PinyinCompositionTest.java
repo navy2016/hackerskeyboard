@@ -81,6 +81,38 @@ public class PinyinCompositionTest {
         assertEquals(0, state.size());
     }
 
+    @Test public void schemeChangesWaitForTheEntireCompositionAndSpecialKeysRespectPosition() {
+        PinyinComposition state = new PinyinComposition();
+        state.setScheme(ShuangpinScheme.MICROSOFT);
+        assertFalse(state.append(';'));
+        assertTrue(state.append('L'));
+        assertTrue(state.specialKey(';'));
+        assertTrue(state.append(';'));
+        assertFalse(state.append(';'));
+        assertTrue(state.append('\''));
+        assertTrue(state.append('n'));
+        assertTrue(state.append('i'));
+        state.setScheme(ShuangpinScheme.FLYPY);
+        assertSame(ShuangpinScheme.MICROSOFT, state.scheme());
+        state.update(Arrays.asList(new PinyinEngine.Candidate("灵", 3)));
+        assertEquals("灵", state.choose(0));
+        assertEquals("ni", state.text());
+        assertSame(ShuangpinScheme.MICROSOFT, state.scheme());
+        state.update(Arrays.asList(new PinyinEngine.Candidate("你", 2)));
+        assertEquals("你", state.choose(0));
+        assertSame(ShuangpinScheme.FLYPY, state.scheme());
+        assertTrue(state.append('l'));
+        assertFalse(state.append(';'));
+        assertFalse(state.append('\''));
+        state.setScheme(ShuangpinScheme.ZIRANMA);
+        state.delete();
+        assertSame(ShuangpinScheme.ZIRANMA, state.scheme());
+        state.append('a');
+        state.setScheme(ShuangpinScheme.FULL);
+        state.clear();
+        assertSame(ShuangpinScheme.FULL, state.scheme());
+    }
+
     @Test public void rejectsCandidatesThatCannotConsumeCurrentComposition() {
         PinyinComposition state = spelling("ni");
         state.update(Arrays.asList(new PinyinEngine.Candidate("", 2),

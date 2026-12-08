@@ -44,8 +44,14 @@ public final class PinyinEngine {
     private final Map<String, Entry[]> shortPrefixes;
     private final double logTotalFrequency;
     private final int longestKey;
+    private final ShuangpinScheme scheme;
 
     private PinyinEngine(Entry[] entries, double totalFrequency, int longestKey) {
+        this(entries, totalFrequency, longestKey, ShuangpinScheme.FULL);
+    }
+
+    private PinyinEngine(Entry[] entries, double totalFrequency, int longestKey, ShuangpinScheme scheme) {
+        this.scheme = scheme;
         this.entries = entries;
         this.logTotalFrequency = Math.log(totalFrequency);
         this.longestKey = longestKey;
@@ -115,8 +121,37 @@ public final class PinyinEngine {
         return new PinyinEngine(entries, total, longest);
     }
 
+    public ShuangpinScheme scheme() { return scheme; }
+
+    public PinyinEngine forScheme(ShuangpinScheme target) {
+        if (target == scheme) return this;
+        if (scheme != ShuangpinScheme.FULL) throw new IllegalStateException("Build views from full pinyin");
+        Entry[] encoded = new Entry[entries.length];
+        int longest = 0;
+        double total = 0;
+        for (int index = 0; index < entries.length; index++) {
+            Entry entry = entries[index];
+            StringBuilder key = new StringBuilder();
+            long boundaries = 0;
+            int start = 0;
+            for (int end = 1; end <= entry.key.length(); end++) {
+                if (end < entry.key.length() && (entry.boundaries & (1L << (end - 1))) == 0) continue;
+                String code = target.encode(entry.key.substring(start, end));
+                key.append(code);
+                if (key.length() > MAX_INPUT_LENGTH) throw new IllegalArgumentException("Encoded dictionary key too long");
+                if (end < entry.key.length()) boundaries |= 1L << (key.length() - 1);
+                start = end;
+            }
+            encoded[index] = new Entry(key.toString(), entry.text, entry.frequency, boundaries);
+            longest = Math.max(longest, key.length());
+            total += entry.frequency;
+        }
+        Arrays.sort(encoded, ENTRY_ORDER);
+        return new PinyinEngine(encoded, total, longest, target);
+    }
+
     public List<Candidate> suggest(String rawInput, int limit) {
-        Query query = Query.parse(rawInput);
+        Query query = scheme == ShuangpinScheme.FULL ? Query.parse(rawInput) : Query.parseDouble(rawInput, scheme);
         if (query == null || limit <= 0) return Collections.emptyList();
         limit = Math.min(limit, MAX_RESULTS);
         int length = query.key.length();
@@ -196,6 +231,7 @@ public final class PinyinEngine {
 
     private List<Entry> matches(Query query, int start, int end, int limit) {
         List<Entry> result = new ArrayList<>();
+        if (!query.canEnd(end)) return result;
         String key = query.key.substring(start, end);
         int index = lowerBound(key);
         int visited = 0;
@@ -213,7 +249,8 @@ public final class PinyinEngine {
         int checked = completing ? count : count - 1;
         long mask = checked == 64 ? -1L : (1L << checked) - 1;
         long required = (query.boundaries >>> start) & mask;
-        return (required & ~entry.boundaries) == 0;
+        return (required & ~entry.boundaries) == 0
+                && (!query.doublePinyin || (entry.boundaries & mask & ~required) == 0);
     }
 
     private int lowerBound(String key) {
@@ -372,11 +409,57 @@ public final class PinyinEngine {
         final String key;
         final long boundaries;
         final int[] rawEnds;
+        final boolean doublePinyin;
+        final long ends;
 
         Query(String key, long boundaries, int[] rawEnds) {
+            this(key, boundaries, rawEnds, false, -1L);
+        }
+
+        Query(String key, long boundaries, int[] rawEnds, boolean doublePinyin, long ends) {
             this.key = key;
             this.boundaries = boundaries;
             this.rawEnds = rawEnds;
+            this.doublePinyin = doublePinyin;
+            this.ends = ends;
+        }
+
+        boolean canEnd(int end) { return (ends & (1L << (end - 1))) != 0; }
+
+        static Query parseDouble(String raw, ShuangpinScheme scheme) {
+            if (raw == null || raw.isEmpty() || raw.length() > MAX_INPUT_LENGTH) return null;
+            StringBuilder key = new StringBuilder();
+            int[] rawEnds = new int[raw.length()];
+            long boundaries = 0, ends = 0;
+            int segmentStart = 0;
+            for (int next = 0; next <= raw.length(); next++) {
+                if (next < raw.length() && raw.charAt(next) != '\'') continue;
+                if (next == segmentStart) return null;
+                String segment = raw.substring(segmentStart, next).toLowerCase(java.util.Locale.ROOT);
+                boolean rare = ShuangpinScheme.syllabic(segment);
+                if (next < raw.length() && segment.length() % 2 != 0 && !rare) return null;
+                for (int i = 0; i < segment.length(); i++) {
+                    char ch = segment.charAt(i);
+                    if (ch < 'a' || ch > 'z') {
+                        if (ch != ';' || scheme != ShuangpinScheme.MICROSOFT || i % 2 == 0) return null;
+                    }
+                    if (!rare && i % 2 == 1) ch = scheme.normalizeFinal(segment.charAt(i - 1), ch);
+                    key.append(ch);
+                    rawEnds[key.length() - 1] = segmentStart + i + 1;
+                    if (!rare && i % 2 == 1) {
+                        ends |= 1L << (key.length() - 1);
+                        boundaries |= 1L << (key.length() - 1);
+                    }
+                }
+                if (rare) ends |= 1L << (key.length() - 1);
+                if (next < raw.length()) {
+                    boundaries |= 1L << (key.length() - 1);
+                    rawEnds[key.length() - 1] = next + 1;
+                }
+                segmentStart = next + 1;
+                if (segmentStart == raw.length()) break;
+            }
+            return new Query(key.toString(), boundaries, rawEnds, true, ends);
         }
 
         static Query parse(String raw) {

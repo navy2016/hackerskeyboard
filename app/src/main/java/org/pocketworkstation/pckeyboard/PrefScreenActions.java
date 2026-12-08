@@ -32,6 +32,13 @@ public class PrefScreenActions extends PreferenceActivity
         addPreferencesFromResource(R.xml.prefs_actions);
         SharedPreferences prefs = getPreferenceManager().getSharedPreferences();
         prefs.registerOnSharedPreferenceChangeListener(this);
+        findPreference("pinyin_scheme_help").setOnPreferenceClickListener(preference -> {
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle(R.string.pinyin_scheme_help_title)
+                    .setMessage(R.string.pinyin_scheme_help_body)
+                    .setPositiveButton(android.R.string.ok, null).show();
+            return true;
+        });
     }
 
     @Override

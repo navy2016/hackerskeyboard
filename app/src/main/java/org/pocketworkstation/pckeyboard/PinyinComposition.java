@@ -9,6 +9,15 @@ final class PinyinComposition {
     private final StringBuilder spelling = new StringBuilder();
     private List<PinyinEngine.Candidate> candidates = Collections.emptyList();
     private int page;
+    private ShuangpinScheme scheme = ShuangpinScheme.FULL;
+    private ShuangpinScheme pending = ShuangpinScheme.FULL;
+
+    ShuangpinScheme scheme() { return scheme; }
+    void setScheme(ShuangpinScheme next) {
+        pending = next;
+        if (isEmpty()) scheme = next;
+    }
+    boolean specialKey(int code) { return scheme.specialKey(code, text()); }
 
     String text() { return spelling.toString(); }
     boolean isEmpty() { return spelling.length() == 0; }
@@ -20,8 +29,8 @@ final class PinyinComposition {
         char letter = Character.toLowerCase((char) code);
         if (spelling.length() >= PinyinEngine.MAX_INPUT_LENGTH) return false;
         if (letter == '\'') {
-            if (isEmpty() || spelling.charAt(spelling.length() - 1) == '\'') return false;
-        } else if (letter < 'a' || letter > 'z') {
+            if (!scheme.separatorAllowed(text())) return false;
+        } else if ((letter < 'a' || letter > 'z') && !specialKey(code)) {
             return false;
         }
         spelling.append(letter);
@@ -32,6 +41,7 @@ final class PinyinComposition {
     boolean delete() {
         if (isEmpty()) return false;
         spelling.deleteCharAt(spelling.length() - 1);
+        if (isEmpty()) scheme = pending;
         invalidateCandidates();
         return true;
     }
@@ -59,6 +69,7 @@ final class PinyinComposition {
         PinyinEngine.Candidate choice = candidates.get(index);
         spelling.delete(0, choice.consumed);
         while (!isEmpty() && spelling.charAt(0) == '\'') spelling.deleteCharAt(0);
+        if (isEmpty()) scheme = pending;
         invalidateCandidates();
         return choice.text;
     }
@@ -71,6 +82,7 @@ final class PinyinComposition {
 
     void clear() {
         spelling.setLength(0);
+        scheme = pending;
         invalidateCandidates();
     }
 

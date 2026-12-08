@@ -108,6 +108,7 @@ public class LatinIME extends InputMethodService implements
     private static final String PREF_AUTO_COMPLETE = "auto_complete";
     private static final String PREF_NO_PERSONALIZED_LEARNING = "pref_no_personalized_learning";
     private static final String PREF_PINYIN_MODE = "pref_pinyin_mode";
+    private static final String PREF_PINYIN_SCHEME = "pref_pinyin_scheme";
     // private static final String PREF_BIGRAM_SUGGESTIONS =
     // "bigram_suggestion";
     private static final String PREF_VOICE_MODE = "voice_mode";
@@ -216,6 +217,12 @@ public class LatinIME extends InputMethodService implements
     private boolean mPinyinLoading;
     private boolean mDestroyed;
     private PinyinEngine mPinyinEngine;
+    private PinyinEngine mPinyinView;
+    private PinyinEngine mPendingPinyinView;
+    private ShuangpinScheme mRequestedPinyinScheme = ShuangpinScheme.FULL;
+    private int mPinyinSchemeGeneration;
+    private final java.util.concurrent.ExecutorService mPinyinIndexWorker =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
     private final PinyinComposition mPinyin = new PinyinComposition();
     private final ArrayList<Integer> mPinyinDisplayIndices = new ArrayList<>();
     private boolean mShowingPinyinCandidates;
@@ -395,6 +402,7 @@ public class LatinIME extends InputMethodService implements
         configureClipboardSync();
         mPinyinEnabled = prefs.getBoolean(PREF_PINYIN_MODE, false);
         mPinyinMode = false;
+        readPinyinScheme(prefs);
         if (mPinyinEnabled) loadPinyinEngine();
         mLanguageSwitcher = new LanguageSwitcher(this);
         mLanguageSwitcher.loadLocales(prefs);
@@ -688,6 +696,10 @@ public class LatinIME extends InputMethodService implements
         mDestroyed = true;
         mPinyin.clear();
         mPinyinEngine = null;
+        mPinyinView = null;
+        mPendingPinyinView = null;
+        mPinyinSchemeGeneration++;
+        mPinyinIndexWorker.shutdownNow();
         if (mUserDictionary != null) {
             mUserDictionary.close();
         }
@@ -1913,7 +1925,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     private boolean isPinyinActive() {
-        return mPinyinEnabled && mPinyinMode && mPinyinEngine != null && mPinyinEditorAllowed;
+        return mPinyinEnabled && mPinyinMode && mPinyinView != null && mPinyinEditorAllowed;
     }
 
     private void loadPinyinEngine() {
@@ -1933,6 +1945,8 @@ public class LatinIME extends InputMethodService implements
                 if (result != null) {
                     if (mPinyinMode && mPredicting) commitTyped(getCurrentInputConnection(), true);
                     mPinyinEngine = result;
+                    mPinyinView = result;
+                    requestPinyinScheme();
                     if (mPinyinMode) {
                         mHandler.removeMessages(MSG_UPDATE_SUGGESTIONS);
                         mHandler.removeMessages(MSG_UPDATE_OLD_SUGGESTIONS);
@@ -1948,6 +1962,53 @@ public class LatinIME extends InputMethodService implements
                 }
             });
         }, "load-pinyin-dictionary").start();
+    }
+
+    private void readPinyinScheme(SharedPreferences preferences) {
+        try {
+            mRequestedPinyinScheme = ShuangpinScheme.fromId(preferences.getString(PREF_PINYIN_SCHEME, "full"));
+            requestPinyinScheme();
+        } catch (IllegalArgumentException e) {
+            Toast.makeText(this, R.string.pinyin_scheme_failed, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void requestPinyinScheme() {
+        final int generation = ++mPinyinSchemeGeneration;
+        mPendingPinyinView = null;
+        if (mPinyinView != null) mPinyin.setScheme(mPinyinView.scheme());
+        if (mPinyinEngine == null || mDestroyed) return;
+        final ShuangpinScheme target = mRequestedPinyinScheme;
+        if (target == mPinyinView.scheme()) return;
+        final PinyinEngine base = mPinyinEngine;
+        if (mPinyinMode) Toast.makeText(this, R.string.pinyin_scheme_loading, Toast.LENGTH_SHORT).show();
+        mPinyinIndexWorker.execute(() -> {
+            PinyinEngine built = null;
+            try { built = base.forScheme(target); }
+            catch (RuntimeException | OutOfMemoryError e) {
+                Log.w(TAG, "Pinyin scheme index unavailable: " + e.getClass().getSimpleName());
+            }
+            final PinyinEngine result = built;
+            mHandler.post(() -> {
+                if (mDestroyed || generation != mPinyinSchemeGeneration) return;
+                if (result == null) {
+                    Toast.makeText(this, R.string.pinyin_scheme_failed, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                mPendingPinyinView = result;
+                mPinyin.setScheme(target);
+                applyPendingPinyinScheme();
+            });
+        });
+    }
+
+    private void applyPendingPinyinScheme() {
+        if (!mPinyin.isEmpty() || mPendingPinyinView == null) return;
+        mPinyinView = mPendingPinyinView;
+        mPendingPinyinView = null;
+        mPinyin.setScheme(mPinyinView.scheme());
+        refreshKeyboardLabels();
+        if (mPinyinMode) showPinyinCandidates();
     }
 
     private void applyPinyinMode(boolean enabled) {
@@ -1982,6 +2043,7 @@ public class LatinIME extends InputMethodService implements
 
     private void clearPinyinState() {
         mPinyin.clear();
+        applyPendingPinyinScheme();
         if (mPinyinSpelling != null) mPinyinSpelling.setVisibility(View.GONE);
         mShowingPinyinCandidates = false;
         mPinyinDisplayIndices.clear();
@@ -2000,6 +2062,7 @@ public class LatinIME extends InputMethodService implements
     private void finishPinyinRaw(boolean explicit) {
         if (mPinyin.isEmpty()) return;
         String raw = mPinyin.takeRaw();
+        applyPendingPinyinScheme();
         InputConnection connection = getCurrentInputConnection();
         if (connection != null) {
             PinyinOutput.finish(pinyinOutput(connection), mPinyinInternal, raw, explicit);
@@ -2016,8 +2079,10 @@ public class LatinIME extends InputMethodService implements
             clearPinyinState();
             return;
         }
+        applyPendingPinyinScheme();
         PinyinOutput.preview(pinyinOutput(connection), mPinyinInternal, mPinyin.text());
-        if (!mPinyin.isEmpty()) mPinyin.update(mPinyinEngine.suggest(mPinyin.text(), 64));
+        refreshKeyboardLabels();
+        if (!mPinyin.isEmpty()) mPinyin.update(mPinyinView.suggest(mPinyin.text(), 64));
         showPinyinCandidates();
     }
 
@@ -2039,9 +2104,10 @@ public class LatinIME extends InputMethodService implements
             mCandidateViewContainer.addView(mPinyinSpelling, 0);
         }
         if (mPinyinSpelling != null) {
-            mPinyinSpelling.setText(mPinyin.text());
+            String schemeName = getResources().getStringArray(R.array.pinyin_scheme_entries)[mPinyin.scheme().ordinal()];
+            mPinyinSpelling.setText(getString(R.string.pinyin_scheme_composition, schemeName, mPinyin.text()));
             mPinyinSpelling.setTextColor(KeyboardTheme.text(this, KeyboardTheme.current(this)));
-            mPinyinSpelling.setVisibility(mPinyinInternal && visible ? View.VISIBLE : View.GONE);
+            mPinyinSpelling.setVisibility((mPinyinInternal || mPinyin.scheme() != ShuangpinScheme.FULL) && visible ? View.VISIBLE : View.GONE);
         }
         ArrayList<CharSequence> labels = new ArrayList<>();
         int start = mPinyin.page() * PinyinComposition.PAGE_SIZE;
@@ -2070,7 +2136,9 @@ public class LatinIME extends InputMethodService implements
         connection.beginBatchEdit();
         PinyinOutput.choose(pinyinOutput(connection), mPinyinInternal, selected, mPinyin.text());
         connection.endBatchEdit();
-        if (!mPinyin.isEmpty()) mPinyin.update(mPinyinEngine.suggest(mPinyin.text(), 64));
+        applyPendingPinyinScheme();
+        refreshKeyboardLabels();
+        if (!mPinyin.isEmpty()) mPinyin.update(mPinyinView.suggest(mPinyin.text(), 64));
         showPinyinCandidates();
     }
 
@@ -2085,7 +2153,7 @@ public class LatinIME extends InputMethodService implements
             finishPinyinRaw();
             return false;
         }
-        if ((code >= 'a' && code <= 'z') || (code >= 'A' && code <= 'Z')) {
+        if ((code >= 'a' && code <= 'z') || (code >= 'A' && code <= 'Z') || mPinyin.specialKey(code)) {
             if (!mPinyin.append(code)) {
                 if (mPinyinInternal) return true;
                 finishPinyinRaw();
@@ -2169,7 +2237,7 @@ public class LatinIME extends InputMethodService implements
 
     String chineseKeyLabel(String label) {
         if (!isChineseInputActive() || label == null || label.length() != 1) return label;
-        if (label.charAt(0) == '\'' && !mPinyin.isEmpty()) return label;
+        if ((label.charAt(0) == '\'' && !mPinyin.isEmpty()) || mPinyin.specialKey(label.charAt(0))) return label;
         String punctuation = mChineseInput.previewPunctuation(label.charAt(0));
         return punctuation == null ? label : punctuation;
     }
@@ -2182,6 +2250,10 @@ public class LatinIME extends InputMethodService implements
 
     void onPopupSymbol(CharSequence symbol) {
         if (symbol == null || symbol.length() > 3 || getCurrentInputConnection() == null) return;
+        if (isChineseInputActive() && symbol.length() == 1 && mPinyin.specialKey(symbol.charAt(0))) {
+            handlePinyinKey(symbol.charAt(0));
+            return;
+        }
         if (isChineseInputActive() && mPinyin.size() > 0) {
             choosePinyinCandidate(mPinyin.page() * PinyinComposition.PAGE_SIZE);
         }
@@ -3484,6 +3556,8 @@ public class LatinIME extends InputMethodService implements
             EditorInfo editor = getCurrentInputEditorInfo();
             mNoPersonalizedLearning = editor == null || !InputPrivacy.allowsLearning(
                     editor.inputType, editor.imeOptions, mProhibitLearning);
+        } else if (PREF_PINYIN_SCHEME.equals(key)) {
+            readPinyinScheme(sharedPreferences);
         } else if (PREF_PINYIN_MODE.equals(key)) {
             mPinyinEnabled = sharedPreferences.getBoolean(key, false);
             applyPinyinMode(false);

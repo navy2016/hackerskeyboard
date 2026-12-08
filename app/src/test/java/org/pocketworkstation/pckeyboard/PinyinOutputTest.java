@@ -50,6 +50,24 @@ public class PinyinOutputTest {
         assertEquals(Arrays.asList("commit:你"), editor.events);
     }
 
+    @Test public void shuangpinTerminalCompositionNeverLeaksRawCodesAcrossSelectionOrCancellation() {
+        for (int inputType : new int[] {0, 0x00080090}) {
+            assertTrue(InputPrivacy.allowsPinyin(inputType));
+            boolean internal = InputPrivacy.internalComposition(inputType);
+            Editor editor = new Editor();
+            PinyinOutput.preview(editor, internal, "l");
+            PinyinOutput.preview(editor, internal, "l;");
+            PinyinOutput.preview(editor, internal, "l;ni");
+            PinyinOutput.choose(editor, internal, "灵", "ni");
+            PinyinOutput.preview(editor, internal, "n");
+            PinyinOutput.cancel(editor, internal);
+            PinyinOutput.finish(editor, internal, "n", false);
+            assertEquals(Arrays.asList("commit:灵"), editor.events);
+        }
+        assertFalse(InputPrivacy.allowsPinyin(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD));
+    }
+
     @Test public void ordinaryEditorsKeepCompositionReplacement() {
         Editor editor = new Editor();
         PinyinOutput.preview(editor, false, "nihao");

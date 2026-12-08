@@ -24,6 +24,20 @@
         android:persistent="true"
         android:defaultValue="false" />
 
+    <org.pocketworkstation.pckeyboard.AutoSummaryListPreference
+        android:key="pref_pinyin_scheme"
+        android:title="@string/pinyin_scheme_title"
+        android:entries="@array/pinyin_scheme_entries"
+        android:entryValues="@array/pinyin_scheme_values"
+        android:defaultValue="full"
+        android:persistent="true" />
+
+    <Preference
+        android:key="pinyin_scheme_help"
+        android:title="@string/pinyin_scheme_help_title"
+        android:summary="@string/pinyin_scheme_help_summary"
+        android:persistent="false" />
+
     <PreferenceCategory
         android:key="swipe_actions"
         android:title="@string/title_swipe_gestures" >

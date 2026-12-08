@@ -187,3 +187,29 @@
       of your accepting any such warranty or additional liability.
 
    END OF TERMS AND CONDITIONS
+
+Shuangpin keyboard mapping references (checked 2026-12-08):
+- Xiaohe: layout by He Haifeng, author guide https://flypy.cc/help/up.md
+  (2007 finalized layout; guide includes zero-initial rules and all final keys).
+- Ziranma: layout by Zhou Zhinong; https://www.zrmfans.cn/zh-Hans/book/basics/zrmsp.html
+  and https://github.com/rime/rime-double-pinyin/blob/master/double_pinyin.schema.yaml
+- Microsoft: https://support.microsoft.com/zh-cn/windows/microsoft-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-ime-9b962a3b-2fa4-4f37-811c-b1886320dd72
+  documents Shuangpin; detailed keys checked against
+  https://github.com/rime/rime-double-pinyin/blob/master/double_pinyin_mspy.schema.yaml
+
+Reference revision: rime/rime-double-pinyin 01a13287cbd27819be1c34fa1ddc1b3643d5001b.
+Rime schemas by Chen Sihong (Fojun), licensed GPL-3.0; versions Xiaohe 0.18,
+Ziranma 0.15, Microsoft 0.15. Their files, regex implementation, artwork and
+word dictionaries are not included or linked into this app. ShuangpinScheme
+is an independently written implementation of keyboard mapping rules under
+this project's Apache-2.0 license. The test-only TSV records factual
+syllable/key correspondences for comparison, not schema code.
+Reference source SHA-256:
+  Xiaohe: 6b522a7e9cb743474287a14678597460bd124369f32573dd63e8f04e7c41d4b9
+  Ziranma: 763430a99d0cd693805766b49d60b9092bc2af0ca26eb107f1d044566ce765d3
+  Microsoft: c72dc607000b39795ab267f80ec8727c6551015579b735a839f198422a75d7a2
+The default mappings use Xiaohe/Ziranma natural zero-initial spelling and
+Microsoft O-prefixed zero initials. Microsoft n/l + ue/ve canonically uses V;
+T is accepted as an alias. Other ue syllables use T, with V accepted.
+The independent syllabic m/n/ng/hng entries retain literal spelling, as in
+the reference schemas; apostrophes delimit them from following syllables.

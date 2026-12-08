@@ -63,6 +63,7 @@ jobs:
            mkdir -p "$RUNNER_TEMP/pinyin-check"
            javac -encoding UTF-8 -d "$RUNNER_TEMP/pinyin-check" \
              app/src/main/java/org/pocketworkstation/pckeyboard/PinyinEngine.java \
+             app/src/main/java/org/pocketworkstation/pckeyboard/ShuangpinScheme.java \
              tools/pinyin/PackagedDictionaryCheck.java
            java -cp "$RUNNER_TEMP/pinyin-check" org.pocketworkstation.pckeyboard.PackagedDictionaryCheck \
              app/build/outputs/apk/release/app-release.apk

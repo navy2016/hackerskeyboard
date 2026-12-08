@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pinyin_scheme_title">Pinyin encoding</string>
+    <string-array name="pinyin_scheme_entries">
+        <item>Full Pinyin</item><item>Xiaohe Shuangpin</item><item>Ziranma Shuangpin</item><item>Microsoft Shuangpin</item>
+    </string-array>
+    <string name="pinyin_scheme_loading">Preparing the encoding index. The current encoding stays active until this composition ends.</string>
+    <string name="pinyin_scheme_failed">Could not load this encoding. The previous valid encoding remains active.</string>
+    <string name="pinyin_scheme_composition">%1$s · %2$s</string>
+    <string name="pinyin_scheme_help_title">Shuangpin keys and rules</string>
+    <string name="pinyin_scheme_help_summary">Offline key reference; switching encoding keeps English as the initial mode</string>
+    <string name="pinyin_scheme_help_body">Enable built-in Pinyin, then use your assigned gesture or volume key to switch from English to Chinese. Selecting an encoding does not enable Chinese mode. Full Pinyin is the default.\n\nEach normal syllable uses two keys. Separate syllables with an apostrophe if needed. Space selects the first candidate; numbers select candidates; Backspace removes one raw key. A single unfinished key offers completions. Partial selection consumes only the chosen raw keys.\n\nAll three layouts: zh→v, ch→i, sh→u. Other initials keep their letters.\n\nXiaohe finals:\na a · o/uo o · e e · i i · u u · ü v\nai d · an j · ang h · ao c · ei w · en f · eng g · ou z\nia/ua x · ian m · iang/uang l · iao n · ie p · in b · ing/uai k · iu q · ong/iong s · uan r · ue/ve t · ui v · un y\n\nZiranma finals:\na a · o/uo o · e e · i i · u u · ü v\nai l · an j · ang h · ao k · ei z · en f · eng g · ou b\nia/ua w · ian m · iang/uang d · iao c · ie x · in n · ing/uai y · iu q · ong/iong s · uan r · ue/ve t · ui v · un p\n\nXiaohe and Ziranma without an initial:\na→aa, o→oo, e→ee; ai/an/ao/ei/en/er/ou stay unchanged; ang→ah, eng→eg.\n\nMicrosoft uses Ziranma finals with ing→semicolon and ü→y. For l/n + üe use v (t is also accepted); j/q/x/y + ue uses t (v also accepted). Zero-initial syllables use o plus the final key: a→oa, ai→ol, an→oj, ang→oh, ao→ok, e→oe, ei→oz, en→of, eng→og, er→or, o→oo, ou→ob. The semicolon is an encoding key only in the second position of a syllable; elsewhere it remains punctuation.\n\nThe dictionary also contains independent m/n/ng/hng sounds. These keep their literal spellings; use an apostrophe before another syllable.\n\nReferences: Xiaohe author guide (flypy.cc/help); Rime double-pinyin layouts 0.18 / 0.15, checked at revision 01a13287. No online queries or automatic learning are used.</string>
+</resources>
