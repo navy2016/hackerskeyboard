@@ -23,6 +23,9 @@ import lu.knaff.alain.son_of_hacker.R;
 
 public class QuickTextActivity extends Activity {
     public static final String EXTRA_RECORD_ID = "quick_text_record_id";
+    public static final String EXTRA_RETURN_TOKEN = "quick_text_return_token";
+    private boolean returnToPanel;
+    private String originalText = "";
     private static final String STATE_EDITING = "editing";
     private static final String STATE_ID = "record_id";
     private static final String STATE_TEXT = "draft";
@@ -38,6 +41,10 @@ public class QuickTextActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         setTitle(R.string.text_tools_phrases);
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::returnToPanel);
+        }
         store = new QuickTextStore(new File(getNoBackupFilesDir(), "quick-text"));
         int theme = KeyboardTheme.current(this);
         foreground = KeyboardTheme.text(this, theme);
@@ -84,6 +91,7 @@ public class QuickTextActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.addView(root);
         setContentView(scroll);
+        root.addView(button(R.string.text_tools_return_panel, this::returnToPanel));
         TextView note = label(getString(R.string.text_tools_insert_only), 15);
         note.setPadding(0, 0, 0, dp(12));
         root.addView(note);
@@ -143,12 +151,13 @@ public class QuickTextActivity extends Activity {
                     return null;
                 }
         });
+        originalText = text;
         editor.setText(draft == null ? text : draft);
         root.addView(editor, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         root.addView(button(R.string.text_tools_save, this::save));
         root.addView(button(R.string.text_tools_cancel, this::showList));
-        root.addView(button(R.string.text_tools_done, this::finish));
+        root.addView(button(R.string.text_tools_done, this::returnToPanel));
     }
 
     private void save() {
@@ -176,7 +185,7 @@ public class QuickTextActivity extends Activity {
         createRoot();
         root.addView(label(getString(R.string.text_tools_phrases), 22));
         root.addView(button(R.string.text_tools_add, () -> showEditor(-1, null)));
-        root.addView(button(R.string.text_tools_done, this::finish));
+        root.addView(button(R.string.text_tools_done, this::returnToPanel));
         try {
             List<QuickTextStore.Entry> entries = store.list();
             if (entries.isEmpty()) root.addView(label(getString(R.string.text_tools_phrases_empty), 16));
@@ -221,7 +230,39 @@ public class QuickTextActivity extends Activity {
     private void showFailure() {
         createRoot();
         root.addView(label(getString(R.string.text_tools_store_error), 17));
-        root.addView(button(R.string.text_tools_done, this::finish));
+        root.addView(button(R.string.text_tools_done, this::returnToPanel));
+    }
+
+    private void returnToPanel() {
+        if (editor != null && !originalText.equals(editor.getText().toString())) {
+            new AlertDialog.Builder(this)
+                    .setMessage(R.string.text_tools_discard_return)
+                    .setNegativeButton(R.string.text_tools_cancel, null)
+                    .setPositiveButton(R.string.text_tools_return_panel, (dialog, which) -> finishToPanel())
+                    .show();
+        } else {
+            finishToPanel();
+        }
+    }
+
+    private void finishToPanel() {
+        returnToPanel = true;
+        if (getIntent().getStringExtra(EXTRA_RETURN_TOKEN) == null || LatinIME.sInstance == null) {
+            Toast.makeText(this, R.string.text_tools_return_manual, Toast.LENGTH_LONG).show();
+        }
+        hideKeyboard();
+        finish();
+    }
+
+    @Override public void onBackPressed() { returnToPanel(); }
+
+    @Override protected void onDestroy() {
+        if (isFinishing() && LatinIME.sInstance != null) {
+            String token = getIntent().getStringExtra(EXTRA_RETURN_TOKEN);
+            if (returnToPanel) LatinIME.sInstance.requestTextToolsReturn(token);
+            else LatinIME.sInstance.cancelTextToolsReturn(token);
+        }
+        super.onDestroy();
     }
 
     private void hideKeyboard() {

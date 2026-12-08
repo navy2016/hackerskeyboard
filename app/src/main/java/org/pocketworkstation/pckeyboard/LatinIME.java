@@ -217,6 +217,7 @@ public class LatinIME extends InputMethodService implements
     private boolean mShowingPinyinCandidates;
     private final ChineseInput mChineseInput = new ChineseInput();
     private TextToolsPanel mTextToolsPanel;
+    private final TextToolsReturn mTextToolsReturn = new TextToolsReturn();
     private final LiveTextSelection mLiveTextSelection = new LiveTextSelection();
     private int mInputSession;
     private boolean mTextToolsBackPressed;
@@ -674,6 +675,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onDestroy() {
+        mTextToolsReturn.clear();
         closeTextTools(false);
         mDestroyed = true;
         mPinyin.clear();
@@ -788,6 +790,7 @@ public class LatinIME extends InputMethodService implements
         // will break in Brave on older Android versions (12)
         if(!restarting)
             hideWindow();
+        mHandler.post(this::restoreTextToolsAfterEditor);
     }
 
     @Override
@@ -835,6 +838,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onStartInputView(EditorInfo attribute, boolean restarting) {
+        mHandler.post(this::restoreTextToolsAfterEditor);
         closeTextTools(true);
         if (!mPinyin.isEmpty()) {
             InputConnection connection = getCurrentInputConnection();
@@ -2211,6 +2215,47 @@ public class LatinIME extends InputMethodService implements
         });
     }
 
+    String prepareTextToolsReturn() {
+        EditorInfo info = getCurrentInputEditorInfo();
+        if (info == null || info.fieldId <= 0 || info.packageName == null
+                || mTextToolsPanel == null || getCurrentInputConnection() == null) return null;
+        String token = java.util.UUID.randomUUID().toString();
+        mTextToolsReturn.prepare(token, info.packageName, info.fieldId, info.inputType,
+                android.os.SystemClock.elapsedRealtime());
+        return token;
+    }
+
+    void cancelTextToolsReturn(String token) { mTextToolsReturn.cancel(token); }
+
+    void requestTextToolsReturn(String token) {
+        if (mTextToolsReturn.request(token, android.os.SystemClock.elapsedRealtime())) {
+            mHandler.post(this::restoreTextToolsAfterEditor);
+        }
+    }
+
+    private void restoreTextToolsAfterEditor() {
+        if (mDestroyed) return;
+        EditorInfo info = getCurrentInputEditorInfo();
+        if (info == null || !mTextToolsReturn.matches(info.packageName, info.fieldId, info.inputType,
+                android.os.SystemClock.elapsedRealtime()) || getCurrentInputConnection() == null) return;
+        if (!InputPrivacy.allowsTextTools(info.inputType, info.imeOptions)) {
+            mTextToolsReturn.clear();
+            return;
+        }
+        if (!isInputViewShown()) {
+            if (android.os.Build.VERSION.SDK_INT >= 28) requestShowSelf(0);
+            else showWindow(true);
+            return;
+        }
+        mTextToolsReturn.clear();
+        showTextTools();
+    }
+
+    @Override public void onWindowShown() {
+        super.onWindowShown();
+        mHandler.post(this::restoreTextToolsAfterEditor);
+    }
+
     private void showTextTools() {
         EditorInfo editor = getCurrentInputEditorInfo();
         if (editor == null || !InputPrivacy.allowsTextTools(editor.inputType, editor.imeOptions)) {
@@ -2345,7 +2390,7 @@ public class LatinIME extends InputMethodService implements
         case LatinKeyboardView.KEYCODE_TEXT_TOOLS:
             final int panelSession = mInputSession;
             mHandler.post(() -> {
-                if (panelSession == mInputSession && isInputViewShown()) showTextTools();
+                if (panelSession == mInputSession && getCurrentInputConnection() != null) showTextTools();
             });
             break;
         case LatinKeyboardView.KEYCODE_OPTIONS:

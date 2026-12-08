@@ -230,6 +230,9 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
     protected final WeakHashMap<Key, Keyboard> mMiniKeyboardCacheCaps = new WeakHashMap<Key, Keyboard>();
     protected int mMiniKeyboardOriginX;
     protected int mMiniKeyboardOriginY;
+    private int popupGestureOffsetX;
+    private int popupGestureOffsetY;
+    private PointerTracker mPopupOpeningTracker;
     protected long mMiniKeyboardPopupTime;
     protected int[] mWindowOffset;
     protected final float mMiniKeyboardSlideAllowance;
@@ -683,7 +686,7 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
         mHandler.cancelPopupPreview();
         mKeyboard = keyboard;
         mKeys = mKeyDetector.setKeyboard(keyboard, -getPaddingLeft(),
-                -getPaddingTop() + mVerticalCorrection);
+                -getPaddingTop() + (keyboard.hasPopupTools() ? 0 : mVerticalCorrection));
         mKeyboardVerticalGap = (int)getResources().getDimension(R.dimen.key_bottom_gap);
         for (PointerTracker tracker : mPointerTrackers) {
             tracker.setKeyboard(mKeys, mKeyHysteresisDistance);
@@ -1375,7 +1378,13 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
             return false;
         if (tracker.isInSlidingKeyInput())
             return false;
-        boolean result = onLongPress(popupKey);
+        boolean result;
+        mPopupOpeningTracker = tracker;
+        try {
+            result = onLongPress(popupKey);
+        } finally {
+            mPopupOpeningTracker = null;
+        }
         if (result) {
             dismissKeyPreview();
             mMiniKeyboardTrackerId = tracker.mPointerId;
@@ -1396,8 +1405,9 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
                 (LatinKeyboardBaseView)container.findViewById(R.id.LatinKeyboardBaseView);
         mMiniKeyboard.setOnKeyboardActionListener(new OnKeyboardActionListener() {
             public void onKey(int primaryCode, int[] keyCodes, int x, int y) {
-                mKeyboardActionListener.onKey(primaryCode, keyCodes, x, y);
+                OnKeyboardActionListener listener = mKeyboardActionListener;
                 dismissPopupKeyboard();
+                listener.onKey(primaryCode, keyCodes, x, y);
             }
 
             public void onText(CharSequence text) {
@@ -1434,7 +1444,17 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
             }
         });
         // Override default ProximityKeyDetector.
-        mMiniKeyboard.mKeyDetector = new MiniKeyboardKeyDetector(mMiniKeyboardSlideAllowance);
+        mMiniKeyboard.mKeyDetector = new MiniKeyboardKeyDetector(mMiniKeyboardSlideAllowance) {
+            @Override
+            public int getKeyIndexAndNearbyCodes(int x, int y, int[] allKeys) {
+                if (!mKeyboard.hasPopupTools()) return super.getKeyIndexAndNearbyCodes(x, y, allKeys);
+                int index = mKeyboard.popupKeyIndexAt(getTouchX(x), getTouchY(y));
+                if (allKeys != null && index != NOT_A_KEY) {
+                    allKeys[0] = getKeys()[index].getPrimaryCode();
+                }
+                return index;
+            }
+        };
         // Remove gesture detector on mini-keyboard
         mMiniKeyboard.mGestureDetector = null;
 
@@ -1466,6 +1486,9 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
             List<String> symbols = PopupSymbols.resolve(configured, comma, chinese);
             int width = getWidth();
             if (width <= 0) width = getResources().getDisplayMetrics().widthPixels;
+            if (comma && getRootView().getWidth() > 0) {
+                width = Math.min(width, getRootView().getWidth());
+            }
             width -= getPaddingLeft() + getPaddingRight();
             if (mMiniKeyboardContainer != null) {
                 width -= mMiniKeyboardContainer.getPaddingLeft() + mMiniKeyboardContainer.getPaddingRight();
@@ -1524,14 +1547,15 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
             inflateMiniKeyboardContainer();
         }
         if (mMiniKeyboard == null) return false;
+        popupGestureOffsetX = 0;
+        popupGestureOffsetY = 0;
         mMiniKeyboard.setKeyboard(kbd);
         mMiniKeyboardContainer.measure(MeasureSpec.makeMeasureSpec(getWidth(), MeasureSpec.AT_MOST),
-                MeasureSpec.makeMeasureSpec(getHeight(), MeasureSpec.AT_MOST));
+                MeasureSpec.makeMeasureSpec(kbd.hasPopupTools() ? 0 : getHeight(),
+                        kbd.hasPopupTools() ? MeasureSpec.UNSPECIFIED : MeasureSpec.AT_MOST));
 
-        if (mWindowOffset == null) {
-            mWindowOffset = new int[2];
-            getLocationInWindow(mWindowOffset);
-        }
+        if (mWindowOffset == null) mWindowOffset = new int[2];
+        getLocationInWindow(mWindowOffset);
 
         // Get width of a key in the mini popup keyboard = "miniKeyWidth".
         // On the other hand, "popupKey.width" is width of the pressed key on the main keyboard.
@@ -1559,7 +1583,7 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
         popupY -= mMiniKeyboardContainer.getMeasuredHeight();
         popupY += mMiniKeyboardContainer.getPaddingBottom();
         final int x = popupX;
-        final int y = mShowPreview && isOneRowKeys(miniKeys) ? mPopupPreviewDisplayedY : popupY;
+        int y = mShowPreview && isOneRowKeys(miniKeys) ? mPopupPreviewDisplayedY : popupY;
 
         int adjustedX = x;
         if (x < 0) {
@@ -1567,7 +1591,18 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
         } else if (x > (getMeasuredWidth() - mMiniKeyboardContainer.getMeasuredWidth())) {
             adjustedX = getMeasuredWidth() - mMiniKeyboardContainer.getMeasuredWidth();
         }
-        // Log.i(TAG, "x=" + x + " y=" + y + " adjustedX=" + adjustedX + " getMeasuredWidth()=" + getMeasuredWidth());
+        if (kbd.hasPopupTools()) {
+            int windowWidth = getRootView().getWidth();
+            if (windowWidth <= 0) windowWidth = getResources().getDisplayMetrics().widthPixels;
+            PopupPlacement placement = PopupPlacement.calculate(windowWidth,
+                    mMiniKeyboardContainer.getMeasuredWidth(),
+                    mMiniKeyboardContainer.getPaddingLeft() + mMiniKeyboard.getPaddingLeft(),
+                    miniKeyWidth, miniKeys.get(0).height, miniKeys.size() - 2,
+                    mWindowOffset[0] + getPaddingLeft() + popupKey.x + popupKey.width / 2);
+            kbd.setPopupPlacement(placement);
+            adjustedX = placement.windowX;
+            y = Math.max(0, y);
+        }
         mMiniKeyboardOriginX = adjustedX + mMiniKeyboardContainer.getPaddingLeft() - mWindowOffset[0];
         mMiniKeyboardOriginY = y + mMiniKeyboardContainer.getPaddingTop() - mWindowOffset[1];
         mMiniKeyboard.setPopupOffset(adjustedX, y);
@@ -1584,8 +1619,21 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
         // Inject down event on the key to mini keyboard.
         long eventTime = SystemClock.uptimeMillis();
         mMiniKeyboardPopupTime = eventTime;
-        MotionEvent downEvent = generateMiniKeyboardMotionEvent(MotionEvent.ACTION_DOWN, popupKey.x
-                + popupKey.width / 2, popupKey.y + popupKey.height / 2, eventTime);
+        int initialX = popupKey.x + popupKey.width / 2;
+        int initialY = popupKey.y + popupKey.height / 2;
+        if (kbd.hasPopupTools()) {
+            initialX = mPopupOpeningTracker == null ? initialX + getPaddingLeft()
+                    : mPopupOpeningTracker.getLastX();
+            initialY = mPopupOpeningTracker == null ? initialY + getPaddingTop()
+                    : mPopupOpeningTracker.getLastY();
+            Key textTools = miniKeys.get(miniKeys.size() - 2);
+            popupGestureOffsetX = PopupPlacement.gestureOffset(mMiniKeyboardOriginX,
+                    mMiniKeyboard.getPaddingLeft() + textTools.x + textTools.width / 2, initialX);
+            popupGestureOffsetY = PopupPlacement.gestureOffset(mMiniKeyboardOriginY,
+                    mMiniKeyboard.getPaddingTop() + textTools.y + textTools.height / 2, initialY);
+        }
+        MotionEvent downEvent = generateMiniKeyboardMotionEvent(MotionEvent.ACTION_DOWN,
+                initialX, initialY, eventTime);
         mMiniKeyboard.onTouchEvent(downEvent);
         downEvent.recycle();
 
@@ -1642,7 +1690,8 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
 
     private MotionEvent generateMiniKeyboardMotionEvent(int action, int x, int y, long eventTime) {
         return MotionEvent.obtain(mMiniKeyboardPopupTime, eventTime, action,
-                    x - mMiniKeyboardOriginX, y - mMiniKeyboardOriginY, 0);
+                    PopupPlacement.translate(x, mMiniKeyboardOriginX, popupGestureOffsetX),
+                    PopupPlacement.translate(y, mMiniKeyboardOriginY, popupGestureOffsetY), 0);
     }
 
     /*package*/ boolean enableSlideKeyHack() {
@@ -1886,6 +1935,8 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
     }
 
     protected void dismissPopupKeyboard() {
+        popupGestureOffsetX = 0;
+        popupGestureOffsetY = 0;
         if (mMiniKeyboardPopup != null) {
             //Log.i(TAG, "dismissPopupKeyboard() " + mMiniKeyboardPopup + " showing=" + mMiniKeyboardPopup.isShowing());
             if (mMiniKeyboardPopup.isShowing()) {

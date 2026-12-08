@@ -908,15 +908,35 @@ public class Keyboard {
     }
 
     private boolean mOrderedSymbolPopup;
+    private boolean mPopupTools;
+    private PopupPlacement mPopupPlacement;
 
     boolean isOrderedSymbolPopup() { return mOrderedSymbolPopup; }
 
+    boolean hasPopupTools() { return mPopupTools; }
+
+    void setPopupPlacement(PopupPlacement placement) {
+        mPopupPlacement = placement;
+        for (int i = 0; i < mKeys.size(); i++) {
+            Key key = mKeys.get(i);
+            key.x = placement.keyX(i);
+            key.realX = key.x;
+            key.y = placement.keyY(i);
+        }
+    }
+
+    int popupKeyIndexAt(int x, int y) {
+        return mPopupPlacement == null ? -1 : mPopupPlacement.keyIndexAt(x, y);
+    }
+
     static Keyboard orderedSymbolPopup(Context context, int keyHeight, int availableWidth,
             List<String> symbols, boolean clipboard) {
-        int slots = symbols.size() + (clipboard ? 1 : 0);
-        if (slots < 1 || slots > PopupSymbols.MAX_SLOTS) throw new IllegalArgumentException("Invalid popup size");
+        int slots = symbols.size();
+        if (slots < 1 || slots > PopupSymbols.MAX_SLOTS - (clipboard ? 1 : 0)) {
+            throw new IllegalArgumentException("Invalid popup size");
+        }
         Keyboard popup = new Keyboard(context, keyHeight, R.xml.kbd_popup_template);
-        int columns = Math.min(PopupSymbols.COLUMNS, slots);
+        int columns = clipboard ? PopupSymbols.COLUMNS : Math.min(PopupSymbols.COLUMNS, slots);
         int width = Math.max(1, Math.min(availableWidth, popup.mDisplayWidth) / PopupSymbols.COLUMNS);
         Row row = new Row(popup);
         row.defaultWidth = width;
@@ -928,24 +948,33 @@ public class Keyboard {
             key.x = (i % PopupSymbols.COLUMNS) * width;
             key.realX = key.x;
             key.y = (i / PopupSymbols.COLUMNS) * row.defaultHeight;
-            if (clipboard && i == 0) {
-                key.codes = new int[]{LatinKeyboardView.KEYCODE_TEXT_TOOLS};
-                key.icon = context.getResources().getDrawable(R.drawable.sym_text_tools);
-            } else {
-                String symbol = symbols.get(i - (clipboard ? 1 : 0));
-                key.codes = new int[]{symbol.codePointAt(0)};
-                key.label = symbol;
-                key.text = symbol;
-            }
+            String symbol = symbols.get(i);
+            key.codes = new int[]{symbol.codePointAt(0)};
+            key.label = symbol;
+            key.text = symbol;
             popup.mKeys.add(key);
         }
+        if (clipboard) {
+            for (int i = 0; i < 2; i++) {
+                Key key = new Key(row);
+                key.x = i * width;
+                key.realX = key.x;
+                key.y = PopupSymbols.rows(slots) * row.defaultHeight;
+                key.codes = new int[]{i == 0 ? LatinKeyboardView.KEYCODE_TEXT_TOOLS
+                        : LatinKeyboardView.KEYCODE_OPTIONS};
+                key.icon = context.getResources().getDrawable(i == 0 ? R.drawable.sym_text_tools
+                        : R.drawable.sym_keyboard_settings);
+                popup.mKeys.add(key);
+            }
+        }
         popup.mOrderedSymbolPopup = true;
-        popup.mRowCount = PopupSymbols.rows(slots);
+        popup.mPopupTools = clipboard;
+        popup.mRowCount = PopupSymbols.rows(slots) + (clipboard ? 1 : 0);
         popup.mLayoutRows = popup.mRowCount;
         popup.mLayoutColumns = columns;
         popup.mTotalWidth = columns * width;
         popup.mTotalHeight = popup.mRowCount * row.defaultHeight;
-        popup.setEdgeFlags();
+        if (!clipboard) popup.setEdgeFlags();
         return popup;
     }
 

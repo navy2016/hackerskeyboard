@@ -80,6 +80,18 @@ public final class TextSegments {
         return result;
     }
 
+    public static boolean[] dragSelection(boolean[] before, int anchor, int focus) {
+        if (before == null || before.length > MAX_SEGMENTS || anchor < 0 || focus < 0
+                || anchor >= before.length || focus >= before.length) {
+            throw new IllegalArgumentException("Invalid drag selection");
+        }
+        boolean[] result = before.clone();
+        for (int i = Math.min(anchor, focus); i <= Math.max(anchor, focus); i++) {
+            result[i] = !before[anchor];
+        }
+        return result;
+    }
+
     public static String selectedText(String source, List<Segment> segments, boolean[] selected) {
         validate(source);
         if (segments.size() != selected.length || segments.size() > MAX_SEGMENTS) {

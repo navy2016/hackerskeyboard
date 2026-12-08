@@ -548,10 +548,13 @@ public class TextToolsPanel extends LinearLayout {
         Context context = getContext();
         Intent intent = new Intent(context, QuickTextActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         if (id > 0) intent.putExtra(QuickTextActivity.EXTRA_RECORD_ID, id);
+        String returnToken = context instanceof LatinIME ? ((LatinIME) context).prepareTextToolsReturn() : null;
+        if (returnToken != null) intent.putExtra(QuickTextActivity.EXTRA_RETURN_TOKEN, returnToken);
         try {
             context.startActivity(intent);
             close();
         } catch (RuntimeException e) {
+            if (context instanceof LatinIME) ((LatinIME) context).cancelTextToolsReturn(returnToken);
             Toast.makeText(context, R.string.text_tools_open_error, Toast.LENGTH_LONG).show();
         }
     }
@@ -858,7 +861,24 @@ public class TextToolsPanel extends LinearLayout {
         private boolean[] beforeDrag;
         private float downX;
         private float downY;
+        private float dragX;
+        private float viewportY;
         private final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        private final Runnable autoScroll = new Runnable() {
+            @Override public void run() {
+                if (!dragging || !canDrag()) return;
+                float visibleY = viewportY - selectionScroll.getScrollY();
+                int delta = visibleY < dp(24) ? -dp(12)
+                        : visibleY > selectionScroll.getHeight() - dp(24) ? dp(12) : 0;
+                if (delta == 0) return;
+                int previous = selectionScroll.getScrollY();
+                selectionScroll.scrollBy(0, delta);
+                if (selectionScroll.getScrollY() == previous) return;
+                viewportY += selectionScroll.getScrollY() - previous;
+                applyDrag();
+                if (canDrag()) postOnAnimation(this);
+            }
+        };
 
         FlowChips() {
             super(TextToolsPanel.this.getContext());
@@ -911,64 +931,97 @@ public class TextToolsPanel extends LinearLayout {
             return -1;
         }
 
-        @Override public boolean onInterceptTouchEvent(MotionEvent event) {
-            if (!active() || selected == null || selectionLocked) return false;
-            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                anchor = hit(event.getX(), event.getY());
-                focus = -1;
-                downX = event.getX();
-                downY = event.getY();
-                dragging = false;
-                beforeDrag = selected.clone();
-                if (anchor >= 0) getParent().requestDisallowInterceptTouchEvent(true);
-            } else if (event.getActionMasked() == MotionEvent.ACTION_MOVE && anchor >= 0) {
-                if (Math.abs(event.getX() - downX) > slop || Math.abs(event.getY() - downY) > slop) {
-                    dragging = true;
-                    return true;
+        private int nearestHit(float x, float y) {
+            int nearest = -1;
+            float bestY = Float.MAX_VALUE;
+            float bestX = Float.MAX_VALUE;
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                float dy = Math.max(0, Math.max(child.getTop() - y, y - child.getBottom()));
+                float dx = Math.max(0, Math.max(child.getLeft() - x, x - child.getRight()));
+                if (dy < bestY || dy == bestY && dx < bestX) {
+                    nearest = i;
+                    bestY = dy;
+                    bestX = dx;
                 }
-            } else if (event.getActionMasked() == MotionEvent.ACTION_UP
-                    || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-                getParent().requestDisallowInterceptTouchEvent(false);
             }
-            return false;
+            return nearest;
         }
 
-        @Override public boolean onTouchEvent(MotionEvent event) {
-            if (!dragging || !active() || selected == null) return false;
-            if (selectionLocked) {
-                dragging = false;
-                anchor = -1;
-                beforeDrag = null;
-                getParent().requestDisallowInterceptTouchEvent(false);
+        private boolean canDrag() {
+            return active() && flow == this && selected != null && !selectionLocked
+                    && selectionScroll != null && beforeDrag != null && anchor >= 0;
+        }
+
+        private void applyDrag() {
+            if (!canDrag()) return;
+            int target = nearestHit(dragX, viewportY);
+            if (target < 0 || target == focus) return;
+            focus = target;
+            selected = TextSegments.dragSelection(beforeDrag, anchor, focus);
+            updateSelection();
+        }
+
+        private void finishDrag() {
+            removeCallbacks(autoScroll);
+            dragging = false;
+            anchor = -1;
+            focus = -1;
+            beforeDrag = null;
+            super.requestDisallowInterceptTouchEvent(false);
+        }
+
+        @Override public void requestDisallowInterceptTouchEvent(boolean disallowIntercept) {
+            super.requestDisallowInterceptTouchEvent(anchor >= 0 || disallowIntercept);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            finishDrag();
+            super.onDetachedFromWindow();
+        }
+
+        @Override public boolean dispatchTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                finishDrag();
+                if (active() && selected != null && !selectionLocked) {
+                    anchor = hit(event.getX(), event.getY());
+                    downX = event.getX();
+                    downY = event.getY();
+                    if (anchor >= 0) {
+                        beforeDrag = selected.clone();
+                        super.requestDisallowInterceptTouchEvent(true);
+                    }
+                }
+            }
+            if (action == MotionEvent.ACTION_MOVE && !dragging && canDrag()
+                    && (Math.abs(event.getX() - downX) > slop
+                    || Math.abs(event.getY() - downY) > slop)) {
+                dragging = true;
+                MotionEvent cancel = MotionEvent.obtain(event);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                super.dispatchTouchEvent(cancel);
+                cancel.recycle();
+            }
+            if (dragging) {
+                removeCallbacks(autoScroll);
+                if (canDrag()) {
+                    if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP) {
+                        dragX = event.getX();
+                        viewportY = event.getY();
+                        applyDrag();
+                        if (action == MotionEvent.ACTION_MOVE && canDrag()) postOnAnimation(autoScroll);
+                    } else if (action == MotionEvent.ACTION_CANCEL) {
+                        selected = beforeDrag.clone();
+                        updateSelection();
+                    }
+                }
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) finishDrag();
                 return true;
             }
-            if (event.getActionMasked() == MotionEvent.ACTION_MOVE
-                    || event.getActionMasked() == MotionEvent.ACTION_UP) {
-                int target = hit(event.getX(), event.getY());
-                if (target >= 0 && target != focus) {
-                    focus = target;
-                    selected = TextSegments.range(segments.size(), anchor, focus);
-                    updateSelection();
-                    if (released || selectionScroll == null) return true;
-                }
-                if (!selectionLocked && event.getActionMasked() == MotionEvent.ACTION_MOVE) {
-                    float visibleY = event.getY() - selectionScroll.getScrollY();
-                    if (visibleY < dp(24)) selectionScroll.scrollBy(0, -dp(12));
-                    else if (visibleY > selectionScroll.getHeight() - dp(24)) selectionScroll.scrollBy(0, dp(12));
-                }
-            }
-            if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-                selected = beforeDrag;
-                updateSelection();
-            }
-            if (event.getActionMasked() == MotionEvent.ACTION_UP
-                    || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-                dragging = false;
-                anchor = -1;
-                beforeDrag = null;
-                getParent().requestDisallowInterceptTouchEvent(false);
-            }
-            return true;
+            boolean handled = super.dispatchTouchEvent(event);
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) finishDrag();
+            return handled;
         }
     }
 

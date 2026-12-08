@@ -50,6 +50,51 @@ public class TextSegmentsTest {
         assertArrayEquals(new boolean[]{false, true, false}, TextSegments.range(3, 1, 1));
     }
 
+    @Test public void forwardAndReverseDragsSelectAndPreserveOutsideState() {
+        boolean[] before = {true, false, false, false, false, true};
+        boolean[] expected = {true, true, true, true, false, true};
+        assertArrayEquals(expected, TextSegments.dragSelection(before, 1, 3));
+        assertArrayEquals(expected, TextSegments.dragSelection(before, 3, 1));
+        assertArrayEquals(new boolean[]{true, false, true, false, false, true},
+                TextSegments.dragSelection(before, 2, 2));
+    }
+
+    @Test public void forwardAndReverseDragsDeselectAndPreserveOutsideState() {
+        boolean[] before = {true, true, false, true, false, true};
+        boolean[] expected = {true, false, false, false, false, true};
+        assertArrayEquals(expected, TextSegments.dragSelection(before, 1, 3));
+        assertArrayEquals(expected, TextSegments.dragSelection(before, 3, 1));
+        assertArrayEquals(new boolean[]{true, false, false, true, false, true},
+                TextSegments.dragSelection(before, 1, 1));
+    }
+
+    @Test public void dragDirectionUsesOriginalAnchorAndDoesNotMutateInput() {
+        boolean[] before = {true, false, true, false, true};
+        boolean[] original = before.clone();
+        boolean[] expanded = TextSegments.dragSelection(before, 1, 4);
+        assertArrayEquals(new boolean[]{true, true, true, true, true}, expanded);
+        assertArrayEquals(new boolean[]{true, true, true, false, true},
+                TextSegments.dragSelection(before, 1, 2));
+        assertArrayEquals(new boolean[]{true, false, false, false, false},
+                TextSegments.dragSelection(before, 4, 1));
+        assertArrayEquals(original, before);
+        assertNotSame(before, expanded);
+        expanded[0] = false;
+        assertArrayEquals(original, before);
+    }
+
+    @Test public void invalidDragSelectionsAreRejected() {
+        assertThrows(IllegalArgumentException.class, () -> TextSegments.dragSelection(null, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> TextSegments.dragSelection(new boolean[0], 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> TextSegments.dragSelection(new boolean[257], 0, 1));
+        assertThrows(IllegalArgumentException.class, () -> TextSegments.dragSelection(new boolean[2], -1, 1));
+        assertThrows(IllegalArgumentException.class, () -> TextSegments.dragSelection(new boolean[2], 0, -1));
+        assertThrows(IllegalArgumentException.class, () -> TextSegments.dragSelection(new boolean[2], 2, 1));
+        assertThrows(IllegalArgumentException.class, () -> TextSegments.dragSelection(new boolean[2], 0, 2));
+        boolean[] full = TextSegments.dragSelection(new boolean[256], 0, 255);
+        for (boolean value : full) assertTrue(value);
+    }
+
     @Test public void adjacentSelectionsPreserveOriginalWhitespaceAndPunctuation() {
         String source = "start 中，\t\n文 end";
         List<TextSegments.Segment> segments = TextSegments.split(source);

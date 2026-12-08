@@ -36,7 +36,7 @@
     <string name="text_tools_add_phrase">Add phrase</string>
     <string name="text_tools_clear_tab">Clear current tab</string>
     <string name="text_tools_help">How to use</string>
-    <string name="text_tools_help_body">Tap a card to fill in its full text, or tap a chip to fill in just that fragment. Nothing is sent automatically.\n\nSwipe a card headline left, or use its more menu, to see actions. Scroll the chips sideways to see more fragments.\n\nLong-press a card or fragment to select from the full original text. In Select text, tap to insert immediately; tap again to deselect and undo that selection. Drag across chips to select a continuous range, or scroll from the gaps or margins. After moving the cursor or editing the field, return to the cards and start a new selection. Chinese text is split by character, not by meaning; links, email addresses and emoji stay together.\n\nOpening this panel captures the current clipboard text once. Sensitive clipboard text is not read or saved. Clipboard history stays in memory until deleted or the process ends. Saved phrases stay on this device and are excluded from backups.</string>
+    <string name="text_tools_help_body">Tap a card to fill in its full text, or tap a chip to fill in just that fragment. Nothing is sent automatically.\n\nSwipe a card headline left, or use its more menu, to see actions. Scroll the chips sideways to see more fragments.\n\nLong-press a card or fragment to select from the full original text. In Select text, tap to insert immediately; tap again to deselect and undo that selection. Drag from an unselected chip to select a range, or from a selected chip to deselect and undo a range. Scroll from the gaps or margins. After moving the cursor or editing the field, return to the cards and start a new selection. Chinese text is split by character, not by meaning; links, email addresses and emoji stay together.\n\nOpening this panel captures the current clipboard text once. Sensitive clipboard text is not read or saved. Clipboard history stays in memory until deleted or the process ends. Saved phrases stay on this device and are excluded from backups.</string>
     <string name="text_tools_add_to_phrases">Save as phrase</string>
     <string name="text_tools_selection_unavailable">This field does not support safe text selection. Tap a card or fragment to insert it.</string>
     <string name="text_tools_selection_changed">The cursor or text has changed. Return to the cards and start a new selection.</string>
@@ -49,4 +49,7 @@
     <string name="text_tools_selection_empty">Select text to insert</string>
     <string name="text_tools_selection_preview">Selected text: %1$s</string>
     <string name="text_tools_insert_card">Insert full text: %1$s</string>
+    <string name="text_tools_return_panel">Return to clipboard / quick phrases</string>
+    <string name="text_tools_discard_return">Discard unsaved changes and return to the panel?</string>
+    <string name="text_tools_return_manual">The original input field cannot be verified. Return to the keyboard and long-press comma to reopen the panel.</string>
 </resources>
