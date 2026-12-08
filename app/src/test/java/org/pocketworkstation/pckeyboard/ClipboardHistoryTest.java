@@ -308,6 +308,16 @@ public class ClipboardHistoryTest {
         assertArrayEquals(original, Files.readAllBytes(parent.toPath()));
     }
 
+    @Test public void batchDeletionPreservesNewAndHiddenRecordsAfterRestart() throws Exception {
+        File directory = temporary.newFolder();
+        ClipboardHistory history = new ClipboardHistory(directory, 5);
+        for (String text : Arrays.asList("old", "Aa", "BB", "selected")) history.remember(text);
+        ClipboardHistory limited = new ClipboardHistory(directory, 1);
+        history.remember("new");
+        assertEquals(2, limited.deleteAll(new HashSet<>(Arrays.asList("Aa", "selected", "missing"))));
+        assertEquals(Arrays.asList("new", "BB", "old"), new ClipboardHistory(directory, 5).list());
+    }
+
     private static void assertRejectedWithoutReplacement(ClipboardHistory history, File file,
             byte[] expected) throws Exception {
         assertThrows(IOException.class, history::list);
@@ -315,6 +325,7 @@ public class ClipboardHistoryTest {
         assertThrows(IOException.class, () -> history.delete("old"));
         assertThrows(IOException.class, history::clear);
         assertThrows(IOException.class, history::trimToLimit);
+        assertThrows(IOException.class, () -> history.deleteAll(java.util.Collections.singleton("old")));
         assertArrayEquals(expected, Files.readAllBytes(file.toPath()));
     }
 

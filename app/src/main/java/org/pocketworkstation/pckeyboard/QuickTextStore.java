@@ -79,6 +79,50 @@ public final class QuickTextStore {
         }
     }
 
+    public static final class BatchResult {
+        public final int added;
+        public final int duplicates;
+
+        BatchResult(int added, int duplicates) {
+            this.added = added;
+            this.duplicates = duplicates;
+        }
+    }
+
+    public static final class CapacityException extends IOException {
+        CapacityException() { super("Phrase limit exceeded"); }
+    }
+
+    public BatchResult addAll(List<String> texts) throws IOException {
+        synchronized (LOCK) {
+            State state = read();
+            Set<String> known = new HashSet<>();
+            for (Entry entry : state.entries) known.add(entry.text);
+            List<String> additions = new ArrayList<>();
+            int duplicates = 0;
+            for (String text : texts) {
+                validateText(text);
+                if (known.add(text)) additions.add(text); else duplicates++;
+            }
+            if (!additions.isEmpty() && (state.entries.size() + additions.size() > maxEntries
+                    || state.nextId > Long.MAX_VALUE - additions.size())) throw new CapacityException();
+            for (String text : additions) state.entries.add(new Entry(state.nextId++, text));
+            if (!additions.isEmpty()) write(state);
+            return new BatchResult(additions.size(), duplicates);
+        }
+    }
+
+    public int deleteAll(Set<Long> ids) throws IOException {
+        synchronized (LOCK) {
+            State state = read();
+            int before = state.entries.size();
+            state.entries.removeIf(entry -> ids.contains(entry.id));
+            int removed = before - state.entries.size();
+            if (removed > 0) write(state);
+            return removed;
+        }
+    }
+
     public void update(long id, String text) throws IOException {
         synchronized (LOCK) {
             State state = read();
@@ -152,6 +196,12 @@ public final class QuickTextStore {
     public static void deleteClipboard(String text) {
         synchronized (LOCK) {
             CLIPBOARD.remove(text);
+        }
+    }
+
+    public static void deleteClipboardAll(Set<String> texts) {
+        synchronized (LOCK) {
+            CLIPBOARD.removeAll(texts);
         }
     }
 

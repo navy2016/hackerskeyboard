@@ -52,4 +52,18 @@
     <string name="text_tools_return_panel">返回剪贴板／快捷发送面板</string>
     <string name="text_tools_discard_return">放弃未保存的修改并返回面板？</string>
     <string name="text_tools_return_manual">无法确认原输入框。请返回键盘，并长按逗号重新打开面板。</string>
+    <string name="text_tools_manage">管理搜索结果</string>
+    <string name="text_tools_preview">查看全文</string>
+    <string name="text_tools_copy">复制</string>
+    <string name="text_tools_copied">已复制</string>
+    <string name="text_tools_copy_failed">无法复制文字。</string>
+    <string name="text_tools_working">正在处理…</string>
+    <string name="text_tools_match_count">共 %1$d 条匹配记录</string>
+    <string name="text_tools_selected_count">已选 %1$d 条 · 匹配 %2$d 条</string>
+    <string name="text_tools_delete_count">删除选中的 %1$d 条记录？其他记录和系统剪贴板保持不变，此操作无法撤销。</string>
+    <string name="text_tools_deleted">已删除选中记录</string>
+    <string name="text_tools_batch_saved">新增 %1$d 条短语，跳过 %2$d 条重复内容。</string>
+    <string name="text_tools_batch_capacity">短语容量不足，本批次未新增任何内容。请在设置中提高上限，或减少选择数量。</string>
+    <string name="text_tools_read_error_retry">无法读取已保存的记录，原数据未改动。点此重试。</string>
+    <string name="text_tools_discard_changes">放弃未保存的修改？</string>
 </resources>

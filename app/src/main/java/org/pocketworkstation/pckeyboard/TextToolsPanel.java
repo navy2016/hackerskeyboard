@@ -48,10 +48,14 @@ public class TextToolsPanel extends LinearLayout {
     private TextView selectionDone;
 
     static void setSearchFilter(boolean phrases, String query) {
-        SEARCH[phrases ? 1 : 0] = TextSearch.query(query);
+        int tab = phrases ? 1 : 0;
+        String normalized = TextSearch.query(query);
+        if (!SEARCH[tab].equals(normalized)) {
+            LAST_POSITION[tab] = 0;
+            LAST_OFFSET[tab] = 0;
+        }
+        SEARCH[tab] = normalized;
         lastPhrases = phrases;
-        LAST_POSITION[phrases ? 1 : 0] = 0;
-        LAST_OFFSET[phrases ? 1 : 0] = 0;
     }
     private static final int[] LAST_POSITION = new int[2];
     private static final int[] LAST_OFFSET = new int[2];
@@ -547,7 +551,8 @@ public class TextToolsPanel extends LinearLayout {
         Intent intent = new Intent(context, QuickTextActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(QuickTextActivity.EXTRA_SEARCH, true)
-                .putExtra(QuickTextActivity.EXTRA_SEARCH_CLIPBOARD, !phrases);
+                .putExtra(QuickTextActivity.EXTRA_SEARCH_CLIPBOARD, !phrases)
+                .putExtra(QuickTextActivity.EXTRA_QUERIES, SEARCH.clone());
         String token = context instanceof LatinIME ? ((LatinIME) context).prepareTextToolsReturn() : null;
         if (token != null) intent.putExtra(QuickTextActivity.EXTRA_RETURN_TOKEN, token);
         try { context.startActivity(intent); dismissPopup(); close(); }

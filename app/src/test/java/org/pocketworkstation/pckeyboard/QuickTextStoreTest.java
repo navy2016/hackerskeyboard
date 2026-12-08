@@ -260,6 +260,26 @@ public class QuickTextStoreTest {
         assertTrue(QuickTextStore.clipboard().isEmpty());
     }
 
+    @Test public void batchDeduplicatesPreflightsAndDeletesStableIdsAtomically() throws Exception {
+        File directory = temporary.newFolder();
+        QuickTextStore store = new QuickTextStore(directory, 3);
+        long first = store.add("existing");
+        QuickTextStore.BatchResult result = store.addAll(Arrays.asList("existing", "new", "new"));
+        assertEquals(1, result.added);
+        assertEquals(2, result.duplicates);
+        File file = new File(directory, "phrases.bin");
+        byte[] before = Files.readAllBytes(file.toPath());
+        assertThrows(QuickTextStore.CapacityException.class, () -> store.addAll(Arrays.asList("third", "fourth")));
+        assertThrows(IOException.class, () -> store.addAll(Arrays.asList("third", "\ud800")));
+        assertArrayEquals(before, Files.readAllBytes(file.toPath()));
+        long latest = new QuickTextStore(directory, 3).add("concurrent");
+        assertEquals(1, store.deleteAll(new java.util.HashSet<>(Arrays.asList(first, 999L))));
+        assertEquals(latest, store.list().get(1).id);
+        QuickTextStore lowered = new QuickTextStore(directory, 1);
+        assertEquals(0, lowered.addAll(Arrays.asList("new", "concurrent")).added);
+        assertEquals(2, new QuickTextStore(directory).list().size());
+    }
+
     private static void assertRejectedWithoutReplacement(QuickTextStore store, File file,
             byte[] expected) throws Exception {
         assertThrows(IOException.class, store::list);
@@ -267,6 +287,8 @@ public class QuickTextStoreTest {
         assertThrows(IOException.class, () -> store.update(1, "new"));
         assertThrows(IOException.class, () -> store.delete(1));
         assertThrows(IOException.class, store::clear);
+        assertThrows(IOException.class, () -> store.addAll(Arrays.asList("batch")));
+        assertThrows(IOException.class, () -> store.deleteAll(java.util.Collections.singleton(1L)));
         assertArrayEquals(expected, Files.readAllBytes(file.toPath()));
     }
 

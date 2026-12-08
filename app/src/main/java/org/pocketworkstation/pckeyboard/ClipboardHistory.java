@@ -61,6 +61,17 @@ public final class ClipboardHistory {
         }
     }
 
+    public int deleteAll(Set<String> texts) throws IOException {
+        synchronized (LOCK) {
+            List<String> entries = read();
+            int before = entries.size();
+            entries.removeAll(texts);
+            int removed = before - entries.size();
+            if (removed > 0) write(entries);
+            return removed;
+        }
+    }
+
     public void clear() throws IOException {
         synchronized (LOCK) {
             List<String> entries = read();

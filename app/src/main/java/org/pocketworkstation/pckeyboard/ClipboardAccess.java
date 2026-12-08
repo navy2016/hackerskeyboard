@@ -9,6 +9,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import lu.knaff.alain.son_of_hacker.R;
 
@@ -51,6 +52,12 @@ final class ClipboardAccess {
     static void delete(Context context, String value) throws IOException {
         history(context).delete(value);
         QuickTextStore.deleteClipboard(value);
+    }
+
+    static void deleteAll(Context context, Set<String> values) throws IOException {
+        // Persist first: a failed write must leave the in-memory history intact.
+        history(context).deleteAll(values);
+        QuickTextStore.deleteClipboardAll(values);
     }
 
     static void clear(Context context) throws IOException {

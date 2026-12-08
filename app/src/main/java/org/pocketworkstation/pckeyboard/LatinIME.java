@@ -2260,10 +2260,10 @@ public class LatinIME extends InputMethodService implements
 
     void cancelTextToolsReturn(String token) { mTextToolsReturn.cancel(token); }
 
-    void requestTextToolsReturn(String token) {
-        if (mTextToolsReturn.request(token, android.os.SystemClock.elapsedRealtime())) {
-            mHandler.post(this::restoreTextToolsAfterEditor);
-        }
+    boolean requestTextToolsReturn(String token) {
+        if (!mTextToolsReturn.request(token, android.os.SystemClock.elapsedRealtime())) return false;
+        mHandler.post(this::restoreTextToolsAfterEditor);
+        return true;
     }
 
     private void restoreTextToolsAfterEditor() {

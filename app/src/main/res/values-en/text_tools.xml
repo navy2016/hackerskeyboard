@@ -52,4 +52,18 @@
     <string name="text_tools_return_panel">Return to clipboard / quick phrases</string>
     <string name="text_tools_discard_return">Discard unsaved changes and return to the panel?</string>
     <string name="text_tools_return_manual">The original input field cannot be verified. Return to the keyboard and long-press comma to reopen the panel.</string>
+    <string name="text_tools_manage">Manage results</string>
+    <string name="text_tools_preview">Full text</string>
+    <string name="text_tools_copy">Copy</string>
+    <string name="text_tools_copied">Copied</string>
+    <string name="text_tools_copy_failed">Could not copy text.</string>
+    <string name="text_tools_working">Working…</string>
+    <string name="text_tools_match_count">%1$d matching records</string>
+    <string name="text_tools_selected_count">%1$d selected · %2$d matches</string>
+    <string name="text_tools_delete_count">Delete these %1$d selected records? Other records and the system clipboard are unchanged. This cannot be undone.</string>
+    <string name="text_tools_deleted">Selected records deleted</string>
+    <string name="text_tools_batch_saved">Added %1$d phrases; skipped %2$d duplicates.</string>
+    <string name="text_tools_batch_capacity">Not enough phrase capacity for this selection. Nothing was added. Increase the limit in Settings or select fewer records.</string>
+    <string name="text_tools_read_error_retry">Cannot read saved records. Existing data is unchanged. Tap to retry.</string>
+    <string name="text_tools_discard_changes">Discard unsaved changes?</string>
 </resources>
