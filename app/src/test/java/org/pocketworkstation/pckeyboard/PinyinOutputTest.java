@@ -34,6 +34,22 @@ public class PinyinOutputTest {
         PinyinOutput.finish(editor, true, "ni", true);
         assertEquals(Arrays.asList("commit:ni"), editor.events);
     }
+    @Test public void characterBasedTerminalUsesInternalCompositionBeforeOneChineseCommit() {
+        int type = android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        assertTrue(InputPrivacy.allowsPinyin(type));
+        boolean internal = InputPrivacy.internalComposition(type);
+        Editor editor = new Editor();
+        PinyinOutput.preview(editor, internal, "n");
+        PinyinOutput.preview(editor, internal, "ni");
+        assertTrue(editor.events.isEmpty());
+        PinyinOutput.choose(editor, internal, "你", "hao");
+        PinyinOutput.preview(editor, internal, "ha");
+        PinyinOutput.cancel(editor, internal);
+        PinyinOutput.finish(editor, internal, "ha", false);
+        assertEquals(Arrays.asList("commit:你"), editor.events);
+    }
+
     @Test public void ordinaryEditorsKeepCompositionReplacement() {
         Editor editor = new Editor();
         PinyinOutput.preview(editor, false, "nihao");

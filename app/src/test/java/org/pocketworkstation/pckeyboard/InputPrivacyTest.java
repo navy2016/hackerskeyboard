@@ -58,6 +58,28 @@ public class InputPrivacyTest {
         assertFalse(InputPrivacy.allowsLearning(0, 0, false));
     }
 
+    @Test public void characterTerminalFlagsDoNotBecomeARealPasswordField() {
+        int terminal = InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        assertEquals(0x00080090, terminal);
+        assertEquals(InputType.TYPE_NULL, terminal & InputType.TYPE_MASK_CLASS);
+        for (int type : new int[]{InputType.TYPE_NULL, terminal,
+                terminal | InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS}) {
+            assertTrue(InputPrivacy.internalComposition(type));
+            assertTrue(InputPrivacy.allowsPinyin(type));
+            assertTrue(InputPrivacy.allowsTextTools(type, EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING));
+            assertFalse(InputPrivacy.allowsLearning(type, 0, false));
+            assertFalse(InputPrivacy.allowsClipboardCapture(type, 0));
+        }
+        int realVisiblePassword = terminal | InputType.TYPE_CLASS_TEXT;
+        assertFalse(InputPrivacy.internalComposition(realVisiblePassword));
+        assertFalse(InputPrivacy.allowsPinyin(realVisiblePassword));
+        assertFalse(InputPrivacy.allowsTextTools(realVisiblePassword, 0));
+        assertFalse(InputPrivacy.allowsLearning(realVisiblePassword, 0, false));
+        assertFalse(InputPrivacy.allowsClipboardCapture(realVisiblePassword, 0));
+    }
+
     @Test public void ordinaryTextAllowsLearning() {
         assertTrue(InputPrivacy.allowsLearning(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE));
     }

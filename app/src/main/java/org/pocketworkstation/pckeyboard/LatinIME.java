@@ -783,7 +783,7 @@ public class LatinIME extends InputMethodService implements
         mNoPersonalizedLearning = attribute == null
                 || !InputPrivacy.allowsLearning(attribute.inputType, attribute.imeOptions, mProhibitLearning);
         super.onStartInput(attribute, restarting);
-        if (attribute == null || attribute.inputType == 0) {
+        if (attribute == null || mPinyinInternal) {
             mHandler.post(this::restoreTextToolsAfterEditor);
             return;
         }

@@ -9,7 +9,7 @@ final class InputPrivacy {
     }
 
     static boolean allowsTextTools(int inputType, int imeOptions) {
-        if (inputType == InputType.TYPE_NULL) return true;
+        if (internalComposition(inputType)) return true;
         int inputClass = inputType & InputType.TYPE_MASK_CLASS;
         int variation = inputType & InputType.TYPE_MASK_VARIATION;
         if (inputClass == InputType.TYPE_CLASS_NUMBER) {
@@ -21,15 +21,18 @@ final class InputPrivacy {
                 && variation != InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD;
     }
 
-    static boolean internalComposition(int inputType) { return inputType == InputType.TYPE_NULL; }
+    static boolean internalComposition(int inputType) {
+        // Termux character mode adds text flags (0x80090) without setting a text class.
+        return (inputType & InputType.TYPE_MASK_CLASS) == InputType.TYPE_NULL;
+    }
 
     static boolean allowsClipboardCapture(int inputType, int imeOptions) {
-        return inputType != InputType.TYPE_NULL && allowsTextTools(inputType, imeOptions)
+        return !internalComposition(inputType) && allowsTextTools(inputType, imeOptions)
                 && (imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0;
     }
 
     static boolean allowsPinyin(int inputType) {
-        if (inputType == InputType.TYPE_NULL) return true;
+        if (internalComposition(inputType)) return true;
         if ((inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return false;
         int variation = inputType & InputType.TYPE_MASK_VARIATION;
         return variation != InputType.TYPE_TEXT_VARIATION_PASSWORD
