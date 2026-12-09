@@ -29,9 +29,11 @@ public class QuickTextStoreTest {
         long first = store.add("你好\n第二行 😀");
         long second = store.add(" second ");
         QuickTextStore restarted = new QuickTextStore(directory);
-        assertEquals("你好\n第二行 😀", restarted.list().get(0).text);
+        assertEquals(second, restarted.list().get(0).id);
+        assertEquals("你好\n第二行 😀", restarted.list().get(1).text);
         restarted.update(first, "changed\n正文");
-        assertEquals("changed\n正文", store.list().get(0).text);
+        assertEquals(second, store.list().get(0).id);
+        assertEquals("changed\n正文", store.list().get(1).text);
         store.delete(second);
         assertEquals(first, restarted.list().get(0).id);
         restarted.clear();
@@ -112,7 +114,8 @@ public class QuickTextStoreTest {
         lower.update(second, "edited");
         lower.delete(first);
         assertEquals(2, higher.list().size());
-        assertEquals("edited", higher.list().get(0).text);
+        assertEquals(third, higher.list().get(0).id);
+        assertEquals("edited", higher.list().get(1).text);
         assertThrows(IOException.class, () -> lower.add("overflow"));
         lower.delete(third);
         assertThrows(IOException.class, () -> lower.add("still full"));
@@ -274,10 +277,24 @@ public class QuickTextStoreTest {
         assertArrayEquals(before, Files.readAllBytes(file.toPath()));
         long latest = new QuickTextStore(directory, 3).add("concurrent");
         assertEquals(1, store.deleteAll(new java.util.HashSet<>(Arrays.asList(first, 999L))));
-        assertEquals(latest, store.list().get(1).id);
+        assertEquals(latest, store.list().get(0).id);
         QuickTextStore lowered = new QuickTextStore(directory, 1);
         assertEquals(0, lowered.addAll(Arrays.asList("new", "concurrent")).added);
         assertEquals(2, new QuickTextStore(directory).list().size());
+    }
+
+    @Test public void newBatchKeepsInputOrderAheadOfLegacyRecordsAfterRestart() throws Exception {
+        File directory = temporary.newFolder();
+        writePhrases(new File(directory, "phrases.bin"), 2, "旧记录");
+        QuickTextStore store = new QuickTextStore(directory);
+        QuickTextStore.BatchResult result = store.addAll(Arrays.asList("短语甲", "旧记录", "短语乙", "短语甲", "短语丙"));
+        assertEquals(3, result.added);
+        assertEquals(2, result.duplicates);
+        assertEquals(6L, store.add("最新短语"));
+        List<QuickTextStore.Entry> entries = new QuickTextStore(directory).list();
+        assertEquals(Arrays.asList(6L, 3L, 4L, 5L, 1L, 2L), entries.stream().map(entry -> entry.id).toList());
+        assertEquals(Arrays.asList("最新短语", "短语甲", "短语乙", "短语丙", "旧记录", "旧记录"),
+                entries.stream().map(entry -> entry.text).toList());
     }
 
     private static void assertRejectedWithoutReplacement(QuickTextStore store, File file,

@@ -73,7 +73,7 @@ public final class QuickTextStore {
                 throw new IOException("Phrase limit exceeded");
             }
             long id = state.nextId++;
-            state.entries.add(new Entry(id, text));
+            state.entries.add(0, new Entry(id, text));
             write(state);
             return id;
         }
@@ -106,8 +106,12 @@ public final class QuickTextStore {
             }
             if (!additions.isEmpty() && (state.entries.size() + additions.size() > maxEntries
                     || state.nextId > Long.MAX_VALUE - additions.size())) throw new CapacityException();
-            for (String text : additions) state.entries.add(new Entry(state.nextId++, text));
-            if (!additions.isEmpty()) write(state);
+            if (!additions.isEmpty()) {
+                List<Entry> newEntries = new ArrayList<>(additions.size());
+                for (String text : additions) newEntries.add(new Entry(state.nextId++, text));
+                state.entries.addAll(0, newEntries);
+                write(state);
+            }
             return new BatchResult(additions.size(), duplicates);
         }
     }
