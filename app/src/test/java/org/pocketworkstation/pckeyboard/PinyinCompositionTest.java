@@ -70,6 +70,17 @@ public class PinyinCompositionTest {
         assertEquals("b", state.text());
     }
 
+    @Test public void expandedChoicesCanSelectTheLastCandidateWithoutChangingPages() {
+        PinyinComposition state = spelling("nihao");
+        List<PinyinEngine.Candidate> choices = new ArrayList<>();
+        for (int i = 0; i < 64; i++) choices.add(new PinyinEngine.Candidate("虚构候选" + i, 2));
+        state.update(choices);
+        assertEquals(0, state.page());
+        assertEquals("虚构候选63", state.choose(63));
+        assertEquals("hao", state.text());
+        assertNull(state.choose(63));
+    }
+
     @Test public void clearAndRawCommitCannotReuseStaleCandidates() {
         PinyinComposition state = spelling("nihao");
         state.update(Arrays.asList(new PinyinEngine.Candidate("你好", 5)));

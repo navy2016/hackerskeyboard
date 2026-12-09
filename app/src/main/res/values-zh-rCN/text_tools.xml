@@ -36,7 +36,7 @@
     <string name="text_tools_add_phrase">新增短语</string>
     <string name="text_tools_clear_tab">清空当前标签</string>
     <string name="text_tools_help">使用说明</string>
-    <string name="text_tools_help_body">点卡片正文填入完整文字，点下方片段只填入该片段，不会自动发送。\n\n向左滑动卡片正文或点卡片右侧更多，可展开操作。下方片段可左右滑动浏览。\n\n长按卡片正文或下方片段，可对完整原文选词。进入选词后，点选即填入，再点取消撤销；从未选片段起滑可连续选中，从已选片段起滑可连续取消并撤销，从间隙或边缘可上下滚动。移动光标或编辑输入框内容后，需返回列表重新选词。中文按字拆分，不做语义分词；链接、邮箱和表情保留完整。\n\n顶部搜索可筛选剪贴板或快捷短语，返回面板后显示匹配项。选词页的完成按钮返回主键盘，不删除已填文字。\n\n打开面板读取一次当前剪贴板，敏感内容不会读取或保存。同步开关可记录本键盘在非隐私输入框可见时的后续可读变化；Android 不提供系统已有历史列表。关闭同步时，新记录仅暂存在内存。已有历史和快捷短语保存在本机，不参与备份；条数上限可在设置中修改。</string>
+    <string name="text_tools_help_body">点卡片正文填入完整文字，点下方片段只填入该片段，不会自动发送。\n\n向左滑动卡片正文或点卡片右侧更多，可展开操作。下方片段可左右滑动浏览。\n\n长按卡片正文或下方片段，可对完整原文选词。进入选词后，点选即填入，再点取消撤销；从未选片段起滑可连续选中，从已选片段起滑可连续取消并撤销，从间隙或边缘可上下滚动。移动光标或编辑输入框内容后，需返回列表重新选词。中文按字拆分，不做语义分词；链接、邮箱和表情保留完整。\n\n顶部搜索可筛选剪贴板或快捷短语。单击结果填入原输入框，左滑查看全文及操作，长按进入多选管理；更多菜单可返回面板显示匹配项。选词页的完成按钮返回主键盘，不删除已填文字。\n\n打开面板读取一次当前剪贴板，敏感内容不会读取或保存。同步开关可记录本键盘在非隐私输入框可见时的后续可读变化；Android 不提供系统已有历史列表。关闭同步时，新记录仅暂存在内存。已有历史和快捷短语保存在本机，不参与备份；条数上限可在设置中修改。</string>
     <string name="text_tools_add_to_phrases">保存为快捷短语</string>
     <string name="text_tools_selection_unavailable">当前输入框不支持安全选词，请点按卡片或片段填入。</string>
     <string name="text_tools_selection_changed">输入位置或内容已变化，请返回后重新选词。</string>
@@ -66,4 +66,6 @@
     <string name="text_tools_batch_capacity">短语容量不足，本批次未新增任何内容。请在设置中提高上限，或减少选择数量。</string>
     <string name="text_tools_read_error_retry">无法读取已保存的记录，原数据未改动。点此重试。</string>
     <string name="text_tools_discard_changes">放弃未保存的修改？</string>
+    <string name="text_tools_insert_unavailable">无法安全填入原输入框。请回到原键盘打开面板手动填入，或左滑搜索结果复制。</string>
+    <string name="text_tools_search_gestures">单击结果填入原输入框，不会自动发送。左滑查看全文及操作，长按选择记录以批量处理。原文或光标发生变化时，请返回原键盘手动填入。</string>
 </resources>

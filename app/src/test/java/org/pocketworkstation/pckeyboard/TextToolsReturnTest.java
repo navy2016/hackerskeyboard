@@ -43,6 +43,77 @@ public class TextToolsReturnTest {
         assertFalse(request.request("token", 0));
     }
 
+    private TextToolsReturn insertionRequest() {
+        TextToolsReturn request = new TextToolsReturn();
+        request.prepare("token", "example.editor", 12, 1, 100);
+        request.rememberInsertionPoint(new LiveTextSelection.Snapshot("sample text", 0, 6, 6));
+        return request;
+    }
+
+    @Test public void insertionWaitsForExplicitReturnAndIsConsumedOnlyOnce() {
+        TextToolsReturn request = insertionRequest();
+        assertTrue(request.stageInsert("token", "虚构短语", 101));
+        assertTrue(request.hasInsert());
+        assertFalse(request.returningInsert());
+        assertFalse(request.matches("example.editor", 12, 1, 102));
+        assertTrue(request.request("token", 103));
+        assertTrue(request.returningInsert());
+        assertFalse(request.request("token", 104));
+        assertFalse(request.stageInsert("token", "replacement", 104));
+        LiveTextSelection.Snapshot snapshot = new LiveTextSelection.Snapshot("sample text", 0, 6, 6);
+        assertEquals("虚构短语", request.consumeInsert("example.editor", 12, 1, snapshot, 105));
+        assertNull(request.consumeInsert("example.editor", 12, 1, snapshot, 106));
+        assertFalse(request.request("token", 107));
+    }
+
+    @Test public void changedTextCursorSelectionOffsetOrMissingSnapshotDiscardsInsertion() {
+        for (LiveTextSelection.Snapshot current : new LiveTextSelection.Snapshot[] {
+                null, new LiveTextSelection.Snapshot("changed text", 0, 6, 6),
+                new LiveTextSelection.Snapshot("sample text", 0, 7, 7),
+                new LiveTextSelection.Snapshot("sample text", 0, 6, 7),
+                new LiveTextSelection.Snapshot("sample text", 1, 6, 6)}) {
+            TextToolsReturn request = insertionRequest();
+            assertTrue(request.stageInsert("token", "fictional", 101));
+            assertTrue(request.request("token", 102));
+            assertNull(request.consumeInsert("example.editor", 12, 1, current, 103));
+            assertFalse(request.hasInsert());
+            assertFalse(request.request("token", 104));
+        }
+    }
+
+    @Test public void wrongEditorAndExpiredDeliveryCannotReceiveInsertion() {
+        LiveTextSelection.Snapshot snapshot = new LiveTextSelection.Snapshot("sample text", 0, 6, 6);
+        for (int kind = 0; kind < 4; kind++) {
+            TextToolsReturn request = insertionRequest();
+            request.stageInsert("token", "fictional", 101);
+            request.request("token", 102);
+            assertNull(request.consumeInsert(kind == 0 ? "different.app" : "example.editor",
+                    kind == 1 ? 13 : 12, kind == 2 ? 129 : 1, snapshot, kind == 3 ? 10102 : 103));
+            assertFalse(request.hasInsert());
+        }
+    }
+
+    @Test public void cancelledReplacedAndUnsupportedRequestsNeverKeepPayloads() {
+        TextToolsReturn request = insertionRequest();
+        assertFalse(request.stageInsert("wrong", "fictional", 101));
+        assertFalse(request.stageInsert("token", " ", 101));
+        assertFalse(request.stageInsert("token", "x".repeat(8193), 101));
+        assertFalse(request.stageInsert("token", "\ud800", 101));
+        assertTrue(request.stageInsert("token", "fictional", 101));
+        assertFalse(request.cancelInsert("old-token"));
+        assertTrue(request.cancelInsert("token"));
+        assertFalse(request.hasInsert());
+        request.prepare("new", "example.editor", 13, 1, 200);
+        assertFalse(request.stageInsert("new", "fictional", 201));
+        assertTrue(request.request("new", 202));
+        assertTrue(request.matches("example.editor", 13, 1, 203));
+        request = insertionRequest();
+        request.stageInsert("token", "fictional", 101);
+        request.prepare("new", "example.editor", 14, 1, 200);
+        assertFalse(request.hasInsert());
+        assertFalse(request.cancelInsert("token"));
+    }
+
     @Test public void expiredOrRestartedStateNeverReopensPanel() {
         TextToolsReturn request = new TextToolsReturn();
         assertFalse(request.request("missing", 0));

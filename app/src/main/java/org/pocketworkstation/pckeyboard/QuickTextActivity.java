@@ -17,6 +17,9 @@ import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
+import android.widget.PopupMenu;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
@@ -56,7 +59,7 @@ public class QuickTextActivity extends Activity {
         final TextSearchModel model = new TextSearchModel();
         String[] queries = {"", ""};
         int[] positions = new int[2], offsets = new int[2];
-        boolean clipboard, management, selecting, busy;
+        boolean clipboard, management, selecting, busy, readError, loading;
         int page, generation;
         long editingId = -1;
         String draft = "", original = "";
@@ -174,6 +177,7 @@ public class QuickTextActivity extends Activity {
             return insets;
         });
         setContentView(root);
+        if (title == 0) return;
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
         toolbar.addView(icon("‹", R.string.text_tools_back, this::back));
@@ -193,7 +197,23 @@ public class QuickTextActivity extends Activity {
 
     private void showSearch() {
         session.page = RESULTS;
-        createRoot(R.string.text_tools_search, R.string.text_tools_search_apply, "✓", this::applySearch);
+        createRoot(0, 0, "", () -> { });
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.addView(icon("‹", R.string.text_tools_back, this::back));
+        search = input();
+        search.setSingleLine(true);
+        search.setTextSize(17);
+        search.setHint(R.string.text_tools_search);
+        search.setText(session.queries[tab()]);
+        bar.addView(search, new LinearLayout.LayoutParams(0, dp(48), 1));
+        TextView clear = icon("×", R.string.text_tools_search_clear, () -> search.setText(""));
+        clear.setVisibility(search.length() == 0 ? View.GONE : View.VISIBLE);
+        bar.addView(clear);
+        TextView more = icon("⋮", R.string.text_tools_more, () -> { });
+        more.setOnClickListener(view -> { if (!session.busy) showSearchMenu(view); });
+        bar.addView(more);
+        root.addView(bar);
         LinearLayout tabs = new LinearLayout(this);
         for (int i = 0; i < 2; i++) {
             final int target = i;
@@ -212,18 +232,6 @@ public class QuickTextActivity extends Activity {
             tabs.addView(button, new LinearLayout.LayoutParams(0, dp(48), 1));
         }
         root.addView(tabs);
-        LinearLayout bar = new LinearLayout(this);
-        search = input();
-        search.setSingleLine(true);
-        search.setHint(R.string.text_tools_search_hint);
-        search.setText(session.queries[tab()]);
-        bar.addView(search, new LinearLayout.LayoutParams(0, dp(52), 1));
-        bar.addView(icon("×", R.string.text_tools_search_clear, () -> search.setText("")));
-        bar.addView(icon("⋮", R.string.text_tools_manage, () -> {
-            if (!session.busy) { session.selecting = !session.selecting; session.model.clearSelection(); updateResults(false); }
-        }));
-        if (!session.clipboard) bar.addView(icon("+", R.string.text_tools_add_phrase, () -> openEditor(-1, null)));
-        root.addView(bar);
         status = label("", 13, muted);
         status.setMinHeight(dp(32));
         status.setOnClickListener(view -> { if (!session.busy) reload(); });
@@ -238,7 +246,7 @@ public class QuickTextActivity extends Activity {
             if (session.busy) return;
             TextSearchModel.Record record = visible.get(position);
             if (session.selecting) { session.model.toggle(record); updateResults(false); }
-            else { rememberView(); session.preview = record; session.page = PREVIEW; render(); }
+            else insertRecord(record);
         });
         list.setOnItemLongClickListener((parent, view, position, id) -> {
             if (session.busy) return true;
@@ -247,11 +255,54 @@ public class QuickTextActivity extends Activity {
             updateResults(false);
             return true;
         });
+        list.setOnTouchListener(new View.OnTouchListener() {
+            float downX, downY;
+            boolean swiping;
+            View touched;
+            TextSearchModel.Record target;
+            final int slop = ViewConfiguration.get(QuickTextActivity.this).getScaledTouchSlop();
+
+            @Override public boolean onTouch(View view, MotionEvent event) {
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    downX = event.getX(); downY = event.getY(); swiping = false;
+                    int position = list.pointToPosition((int) downX, (int) downY);
+                    target = position >= 0 && position < visible.size() ? visible.get(position) : null;
+                    touched = target == null ? null : list.getChildAt(position - list.getFirstVisiblePosition());
+                } else if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                    float dx = event.getX() - downX, dy = event.getY() - downY;
+                    if (!swiping && Math.abs(dy) > slop && Math.abs(dy) >= Math.abs(dx)) target = null;
+                    if (!session.busy && !session.selecting && target != null
+                            && dx < -slop && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+                        if (!swiping) {
+                            MotionEvent cancel = MotionEvent.obtain(event);
+                            cancel.setAction(MotionEvent.ACTION_CANCEL);
+                            list.onTouchEvent(cancel);
+                            cancel.recycle();
+                            swiping = true;
+                            list.getParent().requestDisallowInterceptTouchEvent(true);
+                        }
+                    }
+                    if (swiping && touched != null) touched.setTranslationX(Math.max(-dp(64), Math.min(0, dx)));
+                } else if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    if (touched != null) touched.setTranslationX(0);
+                    if (swiping) {
+                        list.getParent().requestDisallowInterceptTouchEvent(false);
+                        boolean preview = event.getActionMasked() == MotionEvent.ACTION_UP
+                                && downX - event.getX() >= dp(48) && !session.busy && !session.selecting;
+                        swiping = false;
+                        if (preview && target != null && visible.contains(target)) previewRecord(target);
+                        return true;
+                    }
+                }
+                return swiping;
+            }
+        });
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         selectionBar = new LinearLayout(this);
         root.addView(selectionBar);
         search.addTextChangedListener(watcher(() -> {
             session.queries[tab()] = search.getText().toString();
+            clear.setVisibility(search.length() == 0 ? View.GONE : View.VISIBLE);
             session.model.clearSelection();
             session.positions[tab()] = 0; session.offsets[tab()] = 0;
             updateResults(true);
@@ -263,15 +314,52 @@ public class QuickTextActivity extends Activity {
         updateResults(true);
     }
 
+    private void showSearchMenu(View anchor) {
+        PopupMenu menu = new PopupMenu(this, anchor);
+        menu.getMenu().add(0, 1, 0, R.string.text_tools_manage);
+        if (!session.clipboard) menu.getMenu().add(0, 2, 1, R.string.text_tools_add_phrase);
+        menu.getMenu().add(0, 3, 2, R.string.text_tools_search_apply);
+        menu.getMenu().add(0, 4, 3, R.string.text_tools_help);
+        menu.setOnMenuItemClickListener(item -> {
+            if (session.busy) return true;
+            if (item.getItemId() == 1) {
+                session.selecting = !session.selecting; session.model.clearSelection(); updateResults(false);
+            } else if (item.getItemId() == 2) openEditor(-1, null);
+            else if (item.getItemId() == 3) applySearch();
+            else new AlertDialog.Builder(this).setMessage(R.string.text_tools_search_gestures)
+                    .setPositiveButton(android.R.string.ok, null).show();
+            return true;
+        });
+        menu.show();
+    }
+
+    private void previewRecord(TextSearchModel.Record record) {
+        rememberView(); session.preview = record; session.page = PREVIEW; render();
+    }
+
+    private void insertRecord(TextSearchModel.Record record) {
+        if (returning || isFinishing()) return;
+        String token = getIntent().getStringExtra(EXTRA_RETURN_TOKEN);
+        if (LatinIME.sInstance == null || !LatinIME.sInstance.stageTextToolsInsert(token, record.text)) {
+            toast(R.string.text_tools_insert_unavailable);
+            return;
+        }
+        TextToolsPanel.setSearchFilter(!session.clipboard, session.queries[tab()]);
+        finishToPanel();
+    }
+
     private void updateResults(boolean restorePosition) {
         if (session.page != RESULTS || adapter == null) return;
         session.model.filter(session.clipboard, session.queries[tab()]);
         visible = session.model.matches();
         adapter.notifyDataSetChanged();
-        status.setText(session.busy ? getString(R.string.text_tools_working)
+        status.setText(session.readError ? getString(R.string.text_tools_read_error_retry)
+                : session.busy || session.loading ? getString(R.string.text_tools_working)
                 : session.selecting ? getString(R.string.text_tools_selected_count, session.model.selectedCount(), visible.size())
-                : visible.isEmpty() ? getString(R.string.text_tools_search_empty)
-                : getString(R.string.text_tools_match_count, visible.size()));
+                : visible.isEmpty() ? getString(session.queries[tab()].isEmpty()
+                        ? session.clipboard ? R.string.text_tools_clipboard_empty : R.string.text_tools_phrases_empty
+                        : R.string.text_tools_search_empty) : "");
+        status.setVisibility(status.length() == 0 ? View.GONE : View.VISIBLE);
         selectionBar.removeAllViews();
         if (session.selecting) {
             selectionBar.addView(action(R.string.text_tools_cancel, () -> {
@@ -293,7 +381,9 @@ public class QuickTextActivity extends Activity {
         final boolean clipboard = state.clipboard;
         final QuickTextStore phrases = store;
         final android.content.Context context = getApplicationContext();
-        if (status != null) status.setText(R.string.text_tools_working);
+        state.readError = false;
+        state.loading = true;
+        MAIN.postDelayed(() -> { if (state.owner != null && state.loading) state.owner.updateResults(false); }, 250);
         IO.execute(() -> {
             List<TextSearchModel.Record> records = new ArrayList<>();
             boolean failed = false;
@@ -305,11 +395,12 @@ public class QuickTextActivity extends Activity {
             MAIN.post(() -> {
                 if (generation != state.generation) return;
                 state.model.replace(records);
+                state.loading = false;
+                state.readError = error;
                 QuickTextActivity owner = state.owner;
                 if (owner == null || state.page != RESULTS) return;
                 owner.rememberView();
                 owner.updateResults(true);
-                if (error) owner.status.setText(R.string.text_tools_read_error_retry);
             });
         });
     }
@@ -317,8 +408,6 @@ public class QuickTextActivity extends Activity {
     private void showPreview() {
         TextSearchModel.Record record = session.preview;
         createRoot(R.string.text_tools_preview, R.string.text_tools_copy, "⧉", () -> copy(record));
-        TextView source = label(getString(record.clipboard ? R.string.text_tools_clipboard : R.string.text_tools_phrases), 13, muted);
-        root.addView(source);
         ScrollView scroll = new ScrollView(this);
         TextView text = label(record.text, 18, foreground);
         text.setTextIsSelectable(true);
@@ -448,6 +537,7 @@ public class QuickTextActivity extends Activity {
         final Session state = session;
         rememberView();
         state.busy = true;
+        state.loading = false;
         state.generation++;
         if (editor != null) editor.setEnabled(false);
         updateResults(false);
@@ -541,6 +631,18 @@ public class QuickTextActivity extends Activity {
             row.setEllipsize(android.text.TextUtils.TruncateAt.END);
             row.setPadding(dp(8), dp(12), dp(8), dp(12));
             row.setActivated(session.model.selected(record));
+            row.setTranslationX(0);
+            row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+                            R.id.text_search_preview_action, getString(R.string.text_tools_preview)));
+                }
+                @Override public boolean performAccessibilityAction(View host, int action, Bundle args) {
+                    if (action == R.id.text_search_preview_action && !session.busy) { previewRecord(record); return true; }
+                    return super.performAccessibilityAction(host, action, args);
+                }
+            });
             return row;
         }
     }

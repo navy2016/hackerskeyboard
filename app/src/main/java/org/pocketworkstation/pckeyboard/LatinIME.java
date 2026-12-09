@@ -211,7 +211,9 @@ public class LatinIME extends InputMethodService implements
     private boolean mPinyinMode;
     private boolean mPinyinEditorAllowed;
     private boolean mPinyinInternal;
-    private android.widget.TextView mPinyinSpelling;
+    private android.widget.ImageButton mPinyinExpand;
+    private PinyinCandidatesView mExpandedPinyin;
+    private int mExpandedPinyinHeight;
     private android.content.ClipboardManager mClipboardManager;
     private android.content.ClipboardManager.OnPrimaryClipChangedListener mClipboardListener;
     private boolean mPinyinLoading;
@@ -694,6 +696,7 @@ public class LatinIME extends InputMethodService implements
         mTextToolsReturn.clear();
         closeTextTools(false);
         mDestroyed = true;
+        closePinyinCandidates();
         mPinyin.clear();
         mPinyinEngine = null;
         mPinyinView = null;
@@ -846,7 +849,8 @@ public class LatinIME extends InputMethodService implements
             }
             mCandidateViewContainer = null;
             mCandidateView = null;
-            mPinyinSpelling = null;
+            mPinyinExpand = null;
+            closePinyinCandidates();
         }
         resetPrediction();
     }
@@ -1327,6 +1331,11 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && mExpandedPinyin != null) {
+            closePinyinCandidates();
+            mTextToolsBackPressed = true;
+            return true;
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK && mTextToolsPanel != null) {
             closeTextTools(true);
             mTextToolsBackPressed = true;
@@ -2044,7 +2053,8 @@ public class LatinIME extends InputMethodService implements
     private void clearPinyinState() {
         mPinyin.clear();
         applyPendingPinyinScheme();
-        if (mPinyinSpelling != null) mPinyinSpelling.setVisibility(View.GONE);
+        closePinyinCandidates();
+        setPinyinExpandVisible(false);
         mShowingPinyinCandidates = false;
         mPinyinDisplayIndices.clear();
     }
@@ -2062,6 +2072,8 @@ public class LatinIME extends InputMethodService implements
     private void finishPinyinRaw(boolean explicit) {
         if (mPinyin.isEmpty()) return;
         String raw = mPinyin.takeRaw();
+        closePinyinCandidates();
+        setPinyinExpandVisible(false);
         applyPendingPinyinScheme();
         InputConnection connection = getCurrentInputConnection();
         if (connection != null) {
@@ -2093,39 +2105,88 @@ public class LatinIME extends InputMethodService implements
         mShowingPinyinCandidates = visible;
         mPinyinDisplayIndices.clear();
         if (mCandidateView == null) return;
-        if (mPinyinSpelling == null && mCandidateViewContainer != null) {
-            mPinyinSpelling = new android.widget.TextView(this);
-            mPinyinSpelling.setTextSize(16);
-            mPinyinSpelling.setSingleLine(true);
-            mPinyinSpelling.setEllipsize(android.text.TextUtils.TruncateAt.START);
-            mPinyinSpelling.setMaxWidth((int) (120 * getResources().getDisplayMetrics().density));
-            mPinyinSpelling.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            mPinyinSpelling.setPadding(12, 4, 12, 4);
-            mCandidateViewContainer.addView(mPinyinSpelling, 0);
+        if (mPinyinExpand == null && mCandidateViewContainer != null) {
+            mPinyinExpand = new android.widget.ImageButton(this);
+            mPinyinExpand.setImageResource(R.drawable.ic_candidates_expand);
+            mPinyinExpand.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+            mPinyinExpand.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            mPinyinExpand.setPadding(12, 12, 12, 12);
+            mPinyinExpand.setOnClickListener(view -> {
+                if (mExpandedPinyin == null) openPinyinCandidates(); else closePinyinCandidates();
+            });
+            int touchSize = Math.round(48 * getResources().getDisplayMetrics().density);
+            mCandidateViewContainer.addView(mPinyinExpand, new LinearLayout.LayoutParams(touchSize, -1));
         }
-        if (mPinyinSpelling != null) {
-            String schemeName = getResources().getStringArray(R.array.pinyin_scheme_entries)[mPinyin.scheme().ordinal()];
-            mPinyinSpelling.setText(getString(R.string.pinyin_scheme_composition, schemeName, mPinyin.text()));
-            mPinyinSpelling.setTextColor(KeyboardTheme.text(this, KeyboardTheme.current(this)));
-            mPinyinSpelling.setVisibility((mPinyinInternal || mPinyin.scheme() != ShuangpinScheme.FULL) && visible ? View.VISIBLE : View.GONE);
-        }
+        if (!visible || mPinyin.size() == 0) closePinyinCandidates();
+        setPinyinExpandVisible(visible && (mPinyin.size() > 1 || mExpandedPinyin != null));
+        if (mExpandedPinyin != null) renderPinyinCandidates();
         ArrayList<CharSequence> labels = new ArrayList<>();
         int start = mPinyin.page() * PinyinComposition.PAGE_SIZE;
         int end = Math.min(start + PinyinComposition.PAGE_SIZE, mPinyin.size());
         for (int i = start; i < end; i++) {
-            labels.add((i - start + 1) + " " + mPinyin.candidates().get(i).text);
+            labels.add(mPinyin.candidates().get(i).text);
             mPinyinDisplayIndices.add(i);
-        }
-        if (mPinyin.page() > 0) {
-            labels.add(getString(R.string.pinyin_previous_page));
-            mPinyinDisplayIndices.add(-1);
-        }
-        if (end < mPinyin.size()) {
-            labels.add(getString(R.string.pinyin_next_page));
-            mPinyinDisplayIndices.add(-2);
         }
         mCandidateView.setSuggestions(labels, true, true, false);
         applyCandidateTheme();
+    }
+
+    private void setPinyinExpandVisible(boolean visible) {
+        if (mPinyinExpand == null) return;
+        mPinyinExpand.setVisibility(visible ? View.VISIBLE : View.GONE);
+        mPinyinExpand.setColorFilter(KeyboardTheme.text(this, KeyboardTheme.current(this)));
+        mPinyinExpand.setRotation(mExpandedPinyin == null ? 0 : 180);
+        mPinyinExpand.setContentDescription(getString(mExpandedPinyin == null
+                ? R.string.pinyin_show_all : R.string.pinyin_collapse));
+        ViewGroup.LayoutParams params = mCandidateViewContainer.getLayoutParams();
+        if (params != null) {
+            int height = getResources().getDimensionPixelSize(R.dimen.candidate_strip_height);
+            params.height = visible ? Math.max(height, Math.round(48 * getResources().getDisplayMetrics().density)) : height;
+            mCandidateViewContainer.setLayoutParams(params);
+        }
+    }
+
+    private void openPinyinCandidates() {
+        if (!isPinyinActive() || mPinyin.size() < 2 || getCurrentInputConnection() == null) return;
+        LatinKeyboardView keyboard = mKeyboardSwitcher.getInputView();
+        if (keyboard == null) return;
+        mExpandedPinyinHeight = keyboard.getHeight();
+        if (mExpandedPinyinHeight <= 0) return;
+        keyboard.closing();
+        renderPinyinCandidates();
+        setPinyinExpandVisible(true);
+    }
+
+    private void renderPinyinCandidates() {
+        final List<PinyinEngine.Candidate> candidates = mPinyin.candidates();
+        final int session = mInputSession;
+        final InputConnection connection = getCurrentInputConnection();
+        PinyinCandidatesView panel = new PinyinCandidatesView(this, candidates, index -> {
+            if (mExpandedPinyin == null || session != mInputSession || !isPinyinActive()
+                    || candidates != mPinyin.candidates() || connection != getCurrentInputConnection()) return;
+            choosePinyinCandidate(index);
+        }, () -> {
+            if (mExpandedPinyin != null && session == mInputSession && isPinyinActive()
+                    && candidates == mPinyin.candidates() && connection == getCurrentInputConnection()) {
+                handlePinyinKey(Keyboard.KEYCODE_DELETE);
+            }
+        });
+        mExpandedPinyin = panel;
+        android.widget.FrameLayout container = new android.widget.FrameLayout(this);
+        container.addView(panel, new android.widget.FrameLayout.LayoutParams(-1, mExpandedPinyinHeight));
+        setInputView(container);
+    }
+
+    private void closePinyinCandidates() {
+        if (mExpandedPinyin == null) return;
+        mExpandedPinyin = null;
+        if (mKeyboardSwitcher != null && mKeyboardSwitcher.getInputView() != null) {
+            setInputView(mKeyboardSwitcher.getInputView());
+        }
+        if (mPinyinExpand != null) {
+            mPinyinExpand.setRotation(0);
+            mPinyinExpand.setContentDescription(getString(R.string.pinyin_show_all));
+        }
     }
 
     private void choosePinyinCandidate(int index) {
@@ -2278,23 +2339,7 @@ public class LatinIME extends InputMethodService implements
 
             @Override public LiveTextSelection.Snapshot snapshot() {
                 if (!validEditor()) return null;
-                android.view.inputmethod.ExtractedTextRequest request =
-                        new android.view.inputmethod.ExtractedTextRequest();
-                request.hintMaxChars = LiveTextSelection.MAX_SNAPSHOT;
-                request.hintMaxLines = 512;
-                try {
-                    ExtractedText value = connection.getExtractedText(request, 0);
-                    if (value == null || value.text == null || value.partialStartOffset >= 0
-                            || value.text.length() > LiveTextSelection.MAX_SNAPSHOT
-                            || value.startOffset < 0 || value.selectionStart < 0 || value.selectionEnd < 0
-                            || value.selectionStart > value.text.length()
-                            || value.selectionEnd > value.text.length()
-                            || value.startOffset > Integer.MAX_VALUE - value.text.length()) return null;
-                    return new LiveTextSelection.Snapshot(value.text.toString(), value.startOffset,
-                            value.startOffset + value.selectionStart, value.startOffset + value.selectionEnd);
-                } catch (RuntimeException e) {
-                    return null;
-                }
+                return textToolsSnapshot(connection);
             }
 
             @Override public boolean replace(int start, int end, String text) {
@@ -2320,6 +2365,23 @@ public class LatinIME extends InputMethodService implements
         });
     }
 
+    private LiveTextSelection.Snapshot textToolsSnapshot(InputConnection connection) {
+        if (connection == null) return null;
+        android.view.inputmethod.ExtractedTextRequest request = new android.view.inputmethod.ExtractedTextRequest();
+        request.hintMaxChars = LiveTextSelection.MAX_SNAPSHOT;
+        request.hintMaxLines = 512;
+        try {
+            ExtractedText value = connection.getExtractedText(request, 0);
+            if (value == null || value.text == null || value.partialStartOffset >= 0
+                    || value.text.length() > LiveTextSelection.MAX_SNAPSHOT
+                    || value.startOffset < 0 || value.selectionStart < 0 || value.selectionEnd < 0
+                    || value.selectionStart > value.text.length() || value.selectionEnd > value.text.length()
+                    || value.startOffset > Integer.MAX_VALUE - value.text.length()) return null;
+            return new LiveTextSelection.Snapshot(value.text.toString(), value.startOffset,
+                    value.startOffset + value.selectionStart, value.startOffset + value.selectionEnd);
+        } catch (RuntimeException e) { return null; }
+    }
+
     String prepareTextToolsReturn() {
         EditorInfo info = getCurrentInputEditorInfo();
         if (info == null || info.fieldId <= 0 || info.packageName == null
@@ -2327,7 +2389,12 @@ public class LatinIME extends InputMethodService implements
         String token = java.util.UUID.randomUUID().toString();
         mTextToolsReturn.prepare(token, info.packageName, info.fieldId, info.inputType,
                 android.os.SystemClock.elapsedRealtime());
+        mTextToolsReturn.rememberInsertionPoint(textToolsSnapshot(getCurrentInputConnection()));
         return token;
+    }
+
+    boolean stageTextToolsInsert(String token, String text) {
+        return !mDestroyed && mTextToolsReturn.stageInsert(token, text, android.os.SystemClock.elapsedRealtime());
     }
 
     void cancelTextToolsReturn(String token) { mTextToolsReturn.cancel(token); }
@@ -2335,16 +2402,31 @@ public class LatinIME extends InputMethodService implements
     boolean requestTextToolsReturn(String token) {
         if (!mTextToolsReturn.request(token, android.os.SystemClock.elapsedRealtime())) return false;
         mHandler.post(this::restoreTextToolsAfterEditor);
+        if (mTextToolsReturn.hasInsert()) mHandler.postDelayed(() -> {
+            if (mTextToolsReturn.cancelInsert(token) && !mDestroyed) {
+                Toast.makeText(this, R.string.text_tools_insert_unavailable, Toast.LENGTH_LONG).show();
+            }
+        }, 10000);
         return true;
     }
 
     private void restoreTextToolsAfterEditor() {
         if (mDestroyed) return;
         EditorInfo info = getCurrentInputEditorInfo();
-        if (info == null || !mTextToolsReturn.matches(info.packageName, info.fieldId, info.inputType,
-                android.os.SystemClock.elapsedRealtime()) || getCurrentInputConnection() == null) return;
+        if (info == null) return;
+        boolean insert = mTextToolsReturn.returningInsert();
+        if (!mTextToolsReturn.matches(info.packageName, info.fieldId, info.inputType,
+                android.os.SystemClock.elapsedRealtime())) {
+            if (insert && !getPackageName().equals(info.packageName)) {
+                mTextToolsReturn.clear();
+                Toast.makeText(this, R.string.text_tools_insert_unavailable, Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        if (getCurrentInputConnection() == null) return;
         if (!InputPrivacy.allowsTextTools(info.inputType, info.imeOptions)) {
             mTextToolsReturn.clear();
+            if (insert) Toast.makeText(this, R.string.text_tools_insert_unavailable, Toast.LENGTH_LONG).show();
             return;
         }
         if (!isInputViewShown()) {
@@ -2352,7 +2434,17 @@ public class LatinIME extends InputMethodService implements
             else showWindow(true);
             return;
         }
-        mTextToolsReturn.clear();
+        if (insert) {
+            InputConnection connection = getCurrentInputConnection();
+            String text = mTextToolsReturn.consumeInsert(info.packageName, info.fieldId, info.inputType,
+                    textToolsSnapshot(connection), android.os.SystemClock.elapsedRealtime());
+            boolean committed = false;
+            if (text != null && connection == getCurrentInputConnection()) {
+                try { committed = connection.commitText(text, 1); }
+                catch (RuntimeException e) { /* Never retry an uncertain editor write. */ }
+            }
+            if (!committed) Toast.makeText(this, R.string.text_tools_insert_unavailable, Toast.LENGTH_LONG).show();
+        } else mTextToolsReturn.clear();
         showTextTools();
     }
 
@@ -3027,6 +3119,8 @@ public class LatinIME extends InputMethodService implements
             boolean completions, boolean typedWordValid,
             boolean haveMinimalSuggestion) {
 
+        setPinyinExpandVisible(false);
+        closePinyinCandidates();
         if (mIsShowingHint) {
             setCandidatesViewShown(true);
             mIsShowingHint = false;
@@ -3144,13 +3238,7 @@ public class LatinIME extends InputMethodService implements
     public void pickSuggestionManually(int index, CharSequence suggestion) {
         if (mShowingPinyinCandidates) {
             if (!isPinyinActive() || index < 0 || index >= mPinyinDisplayIndices.size()) return;
-            int choice = mPinyinDisplayIndices.get(index);
-            if (choice < 0) {
-                mPinyin.changePage(choice == -1 ? -1 : 1);
-                showPinyinCandidates();
-            } else {
-                choosePinyinCandidate(choice);
-            }
+            choosePinyinCandidate(mPinyinDisplayIndices.get(index));
             return;
         }
         if (mCandidateView == null) return;
