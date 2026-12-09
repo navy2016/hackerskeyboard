@@ -226,7 +226,7 @@ public class KeyboardSwitcher implements
      * Represents the parameters necessary to construct a new LatinKeyboard,
      * which also serve as a unique identifier for each keyboard type.
      */
-    private static class KeyboardId {
+    static final class KeyboardId {
         // TODO: should have locale and portrait/landscape orientation?
         public final int mXml;
         public final int mKeyboardMode;
@@ -234,6 +234,7 @@ public class KeyboardSwitcher implements
         public final boolean mEnableShiftLock;
         public final boolean mHasVoice;
         public final float mKeyboardHeightPercent;
+        public final float mTopRowScale;
         public final boolean mUsingExtension;
 
         private final int mHashCode;
@@ -245,10 +246,11 @@ public class KeyboardSwitcher implements
             this.mEnableShiftLock = enableShiftLock;
             this.mHasVoice = hasVoice;
             this.mKeyboardHeightPercent = LatinIME.sKeyboardSettings.keyboardHeightPercent;
+            this.mTopRowScale = LatinIME.sKeyboardSettings.topRowScale;
             this.mUsingExtension = LatinIME.sKeyboardSettings.useExtension;
 
             this.mHashCode = Arrays.hashCode(new Object[] { xml, mode,
-                    enableShiftLock, hasVoice });
+                    enableShiftLock, hasVoice, mKeyboardHeightPercent, mTopRowScale, mUsingExtension });
         }
 
         @Override
@@ -261,6 +263,8 @@ public class KeyboardSwitcher implements
                     && other.mXml == this.mXml
                     && other.mKeyboardMode == this.mKeyboardMode
                     && other.mUsingExtension == this.mUsingExtension
+                    && Float.compare(other.mKeyboardHeightPercent, this.mKeyboardHeightPercent) == 0
+                    && Float.compare(other.mTopRowScale, this.mTopRowScale) == 0
                     && other.mEnableShiftLock == this.mEnableShiftLock
                     && other.mHasVoice == this.mHasVoice;
         }

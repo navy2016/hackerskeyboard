@@ -369,8 +369,12 @@ public class QuickTextActivity extends Activity {
                 session.model.selectAll(); updateResults(false);
             }));
             selectionBar.addView(action(R.string.text_tools_delete, () -> confirmDelete(session.model.selection())));
-            if (session.clipboard) selectionBar.addView(action(R.string.text_tools_save_phrase,
-                    () -> savePhrases(session.model.selection())));
+            if (session.clipboard) {
+                TextView save = action(R.string.text_tools_save_common, () -> savePhrases(session.model.selection()));
+                save.setSingleLine(true);
+                save.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                selectionBar.addView(save);
+            }
         }
         if (restorePosition) list.setSelectionFromTop(Math.min(session.positions[tab()], Math.max(0, visible.size() - 1)), session.offsets[tab()]);
     }

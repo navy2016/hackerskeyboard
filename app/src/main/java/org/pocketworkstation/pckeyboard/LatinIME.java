@@ -889,6 +889,9 @@ public class LatinIME extends InputMethodService implements
             return;
         }
 
+        if (sKeyboardSettings.refreshTopRowScale(PreferenceManager.getDefaultSharedPreferences(this))) {
+            mRefreshKeyboardRequired = true;
+        }
         if (mRefreshKeyboardRequired) {
             mRefreshKeyboardRequired = false;
             toggleLanguage(true, true);

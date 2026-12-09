@@ -10,8 +10,8 @@ android {
         applicationId = 'lu.knaff.alain.son_of_hacker'
         minSdkVersion = 24
         targetSdkVersion = 37
-        versionCode = 1049001
-        versionName = "1.49.1-shuangpin-zh"
+        versionCode = 1049002
+        versionName = "1.49.2-shuangpin-zh"
         testInstrumentationRunner = "android.support.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {

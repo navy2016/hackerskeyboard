@@ -68,4 +68,5 @@
     <string name="text_tools_discard_changes">放弃未保存的修改？</string>
     <string name="text_tools_insert_unavailable">无法安全填入原输入框。请回到原键盘打开面板手动填入，或左滑搜索结果复制。</string>
     <string name="text_tools_search_gestures">单击结果填入原输入框，不会自动发送。左滑查看全文及操作，长按选择记录以批量处理。原文或光标发生变化时，请返回原键盘手动填入。</string>
+    <string name="text_tools_save_common">存为常用</string>
 </resources>

@@ -18,7 +18,6 @@ import android.view.WindowManager;
 import android.widget.AbsListView;
 import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.PopupWindow;
@@ -78,6 +77,14 @@ public class TextToolsPanel extends LinearLayout {
     private boolean released;
     private boolean attachedOnce;
     private boolean selecting;
+    private boolean listScrolling;
+    private boolean pendingClipboardRefresh;
+    private final Runnable refreshClipboardWhenIdle = () -> {
+        if (pendingClipboardRefresh && !listScrolling && active() && !selecting && !phrases) {
+            pendingClipboardRefresh = false;
+            refresh();
+        }
+    };
     private int captureNotice;
     private int renderGeneration;
     private String selectionSource;
@@ -119,6 +126,7 @@ public class TextToolsPanel extends LinearLayout {
         if (released) return;
         saveScroll();
         released = true;
+        removeCallbacks(refreshClipboardWhenIdle);
         endSelection();
         listener = null;
         dismissPopup();
@@ -168,6 +176,9 @@ public class TextToolsPanel extends LinearLayout {
         flow = null;
         selectionScroll = null;
         removeAllViews();
+        listScrolling = false;
+        pendingClipboardRefresh = false;
+        removeCallbacks(refreshClipboardWhenIdle);
         int generation = ++renderGeneration;
         LinearLayout header = row();
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -233,7 +244,9 @@ public class TextToolsPanel extends LinearLayout {
         list.setAdapter(new CardsAdapter());
         list.setOnScrollListener(new AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(AbsListView view, int state) {
-                if (state != SCROLL_STATE_IDLE) closeReveal();
+                listScrolling = state != SCROLL_STATE_IDLE;
+                if (listScrolling) closeReveal();
+                else if (pendingClipboardRefresh) post(refreshClipboardWhenIdle);
             }
             @Override public void onScroll(AbsListView view, int first, int visible, int total) {
             }
@@ -297,7 +310,9 @@ public class TextToolsPanel extends LinearLayout {
     }
 
     void clipboardChanged() {
-        if (active() && !selecting && !phrases) refresh();
+        if (!active() || selecting || phrases) return;
+        if (listScrolling) pendingClipboardRefresh = true;
+        else refresh();
     }
 
     private void refresh() {
@@ -691,6 +706,12 @@ public class TextToolsPanel extends LinearLayout {
     private static final class CardData {
         final String text;
         final long id;
+        private List<TextSegments.Segment> pieces;
+
+        List<TextSegments.Segment> pieces() {
+            if (pieces == null) pieces = TextSegments.split(text);
+            return pieces;
+        }
 
         CardData(String text, long id) {
             this.text = text;
@@ -715,7 +736,8 @@ public class TextToolsPanel extends LinearLayout {
         private final LinearLayout front;
         private final LinearLayout operations;
         private final TextView body;
-        private final LinearLayout chips;
+        private final TextChipStrip chips;
+        private View primary;
         private CardData data;
         private float downX;
         private float downY;
@@ -759,13 +781,13 @@ public class TextToolsPanel extends LinearLayout {
             headline.addView(body, new LinearLayout.LayoutParams(0, dp(48), 1));
             headline.addView(icon(2, R.string.text_tools_card_more, () -> showCardMenu(data)), square());
             front.addView(headline);
-            HorizontalScrollView strip = new HorizontalScrollView(getContext());
-            strip.setHorizontalScrollBarEnabled(false);
-            strip.setOverScrollMode(OVER_SCROLL_NEVER);
-            chips = row();
-            chips.setPadding(dp(4), dp(2), dp(6), 0);
-            strip.addView(chips);
-            front.addView(strip, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(50)));
+            chips = new TextChipStrip(getContext(), foreground, chipColor,
+                    text -> { if (active()) listener.onInsert(text); },
+                    () -> { if (active()) showSelection(data.text); });
+            front.addView(chips, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(50)));
+            operations.addView(icon(6, R.string.text_tools_select_words,
+                    () -> showSelection(data.text)), square());
+            operations.addView(icon(7, R.string.text_tools_delete, () -> delete(data)), square());
             addView(front, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         }
 
@@ -774,36 +796,21 @@ public class TextToolsPanel extends LinearLayout {
             if (openedRow == this) openedRow = null;
             reveal(false);
             data = card;
-            body.setText(card.text);
+            int previewEnd = Math.min(256, card.text.length());
+            if (previewEnd < card.text.length() && Character.isHighSurrogate(card.text.charAt(previewEnd - 1))) previewEnd--;
+            body.setText(card.text.substring(0, previewEnd));
             body.setContentDescription(getContext().getString(R.string.text_tools_insert_card, card.text));
-            operations.removeAllViews();
-            operations.addView(icon(card.id > 0 ? 5 : 4,
-                    card.id > 0 ? R.string.text_tools_edit : R.string.text_tools_add_to_phrases,
-                    () -> primaryAction(data)), square());
-            operations.addView(icon(6, R.string.text_tools_select_words,
-                    () -> showSelection(data.text)), square());
-            operations.addView(icon(7, R.string.text_tools_delete, () -> delete(data)), square());
-            chips.removeAllViews();
-            List<TextSegments.Segment> pieces = TextSegments.split(card.text);
-            boolean showChips = pieces.size() > 1;
-            ((View) chips.getParent()).setVisibility(showChips ? VISIBLE : GONE);
-            front.setPadding(dp(10), dp(showChips ? 2 : 6), dp(4), dp(10));
-            if (!showChips) return;
-            for (TextSegments.Segment segment : pieces) {
-                String text = segment.text(card.text);
-                TextView chip = chip(text);
-                chip.setOnClickListener(view -> {
-                    if (active()) listener.onInsert(text);
-                });
-                chip.setOnLongClickListener(view -> {
-                    if (active()) showSelection(data.text);
-                    return true;
-                });
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(48));
-                params.setMargins(0, 0, dp(6), 0);
-                chips.addView(chip, params);
+            if (primary == null) {
+                primary = icon(card.id > 0 ? 5 : 4,
+                        card.id > 0 ? R.string.text_tools_edit : R.string.text_tools_add_to_phrases,
+                        () -> primaryAction(data));
+                operations.addView(primary, 0, square());
             }
-            ((HorizontalScrollView) chips.getParent()).scrollTo(0, 0);
+            List<TextSegments.Segment> pieces = card.pieces();
+            boolean showChips = pieces.size() > 1;
+            chips.setVisibility(showChips ? VISIBLE : GONE);
+            front.setPadding(dp(10), dp(showChips ? 2 : 6), dp(4), dp(10));
+            chips.bind(card.text, showChips ? pieces : java.util.Collections.emptyList());
         }
 
         void reveal(boolean value) {

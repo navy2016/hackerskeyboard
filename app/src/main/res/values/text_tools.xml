@@ -69,4 +69,5 @@
     <item type="id" name="text_search_preview_action" />
     <string name="text_tools_insert_unavailable">Cannot safely fill the original field. Return to its keyboard and open the panel, or swipe left on the result to copy it.</string>
     <string name="text_tools_search_gestures">Tap a result to fill the original input field. Nothing is sent automatically. Swipe left to view the full text and its actions; long-press to select records for batch operations. If the original text or cursor changed, return to its keyboard to insert manually.</string>
+    <string name="text_tools_save_common">Save</string>
 </resources>

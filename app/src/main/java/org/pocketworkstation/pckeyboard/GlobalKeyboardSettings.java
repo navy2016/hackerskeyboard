@@ -236,6 +236,13 @@ public final class GlobalKeyboardSettings {
         }
     }
     
+    boolean refreshTopRowScale(SharedPreferences prefs) {
+        float stored = Float.parseFloat(prefs.getString("pref_top_row_scale", "1.0"));
+        if (Float.compare(topRowScale, stored) == 0) return false;
+        topRowScale = stored;
+        return true;
+    }
+
     public void sharedPreferenceChanged(SharedPreferences prefs, String key) {
         boolean found = false;
         mCurrentFlags = FLAG_PREF_NONE;
