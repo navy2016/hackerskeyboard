@@ -209,6 +209,8 @@ public class LatinIME extends InputMethodService implements
     private boolean mProhibitLearning = true;
     private boolean mPinyinEnabled;
     private boolean mPinyinMode;
+    private boolean mAlwaysShowPinyinStrip;
+    private boolean mPinyinInputViewStarted;
     private boolean mPinyinEditorAllowed;
     private boolean mPinyinInternal;
     private android.widget.ImageButton mPinyinExpand;
@@ -404,6 +406,7 @@ public class LatinIME extends InputMethodService implements
         configureClipboardSync();
         mPinyinEnabled = prefs.getBoolean(PREF_PINYIN_MODE, false);
         mPinyinMode = false;
+        mAlwaysShowPinyinStrip = prefs.getBoolean(PinyinCandidateStrip.PREFERENCE, false);
         readPinyinScheme(prefs);
         if (mPinyinEnabled) loadPinyinEngine();
         mLanguageSwitcher = new LanguageSwitcher(this);
@@ -784,6 +787,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onStartInput(EditorInfo attribute, boolean restarting) {
+        mPinyinInputViewStarted = false;
         mInputSession++;
         closeTextTools(false);
         mChineseInput.reset();
@@ -807,7 +811,7 @@ public class LatinIME extends InputMethodService implements
 
         // setCandidatesViewShown(true);
         setCandidatesViewShownInternal(true, false);
-        super.setCandidatesViewShown(true);
+        if (!isPinyinActive()) super.setCandidatesViewShown(true);
         // hideWindow breaks subsequent call to onStartInputView which is
         // important for resetting candidate list when changing input field,
         // and for chosing numeric keypad where needed. This happens mostly
@@ -835,7 +839,7 @@ public class LatinIME extends InputMethodService implements
         }
         // setCandidatesViewShown(true);
         setCandidatesViewShownInternal(true, false);
-        super.setCandidatesViewShown(true);
+        if (!isPinyinActive()) super.setCandidatesViewShown(true);
         // setExtractViewShown(true); // (onEvaluateFullscreenMode());
         setExtractViewShown(onEvaluateFullscreenMode());
         return mCandidateViewContainer;
@@ -891,6 +895,7 @@ public class LatinIME extends InputMethodService implements
             return;
         }
 
+        mPinyinInputViewStarted = true;
         if (sKeyboardSettings.refreshTopRowScale(PreferenceManager.getDefaultSharedPreferences(this))) {
             mRefreshKeyboardRequired = true;
         }
@@ -1069,6 +1074,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onFinishInput() {
+        mPinyinInputViewStarted = false;
         mInputSession++;
         closeTextTools(false);
         clearPinyinState();
@@ -1089,9 +1095,11 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onFinishInputView(boolean finishingInput) {
+        mPinyinInputViewStarted = false;
         closeTextTools(false);
         if (finishingInput) clearPinyinState();
         else finishPinyinRaw();
+        if (isPinyinActive() && mAlwaysShowPinyinStrip) setCandidatesViewShownInternal(false, false);
         super.onFinishInputView(finishingInput);
         // Remove penging messages related to update suggestions
         mHandler.removeMessages(MSG_UPDATE_SUGGESTIONS);
@@ -1265,7 +1273,7 @@ public class LatinIME extends InputMethodService implements
         boolean visible = shown
         && onEvaluateInputViewShown()
         && mKeyboardSwitcher.getInputView() != null
-        && (isPredictionOn() || (isPinyinActive() && !mPinyin.isEmpty()))
+        && isCandidateStripVisible()
         && (needsInputViewShown
                 ? mKeyboardSwitcher.getInputView().isShown()
                         : true);
@@ -1942,6 +1950,32 @@ public class LatinIME extends InputMethodService implements
         return mPinyinEnabled && mPinyinMode && mPinyinView != null && mPinyinEditorAllowed;
     }
 
+    private PinyinCandidateStrip pinyinStripState() {
+        return PinyinCandidateStrip.resolve(isPinyinActive(),
+                mPinyinInputViewStarted && !mDestroyed && getCurrentInputConnection() != null,
+                mTextToolsPanel != null, mAlwaysShowPinyinStrip, !mPinyin.isEmpty());
+    }
+
+    private void togglePinyinStrip() {
+        if (!isPinyinActive()) {
+            int message = !mPinyinMode ? R.string.pinyin_strip_requires_pinyin
+                    : !mPinyinEditorAllowed ? R.string.pinyin_editor_unavailable : R.string.pinyin_loading;
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!mPinyinInputViewStarted || mTextToolsPanel != null || getCurrentInputConnection() == null) return;
+        mAlwaysShowPinyinStrip = !mAlwaysShowPinyinStrip;
+        PreferenceManager.getDefaultSharedPreferences(this).edit()
+                .putBoolean(PinyinCandidateStrip.PREFERENCE, mAlwaysShowPinyinStrip).apply();
+        new android.app.backup.BackupManager(this).dataChanged();
+        if (mPinyin.isEmpty()) {
+            showPinyinCandidates();
+        } else {
+            Toast.makeText(this, mAlwaysShowPinyinStrip ? R.string.pinyin_strip_always
+                    : R.string.pinyin_strip_auto, Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void loadPinyinEngine() {
         if (mPinyinEngine != null || mPinyinLoading || mDestroyed) return;
         mPinyinLoading = true;
@@ -2049,7 +2083,8 @@ public class LatinIME extends InputMethodService implements
         mChineseInput.reset();
         refreshKeyboardLabels();
         if (enabled) loadPinyinEngine();
-        setCandidatesViewShownInternal(false, false);
+        if (isPinyinActive()) showPinyinCandidates();
+        else setCandidatesViewShownInternal(false, false);
         Toast.makeText(this, enabled ? (mPinyinEngine == null
                 ? R.string.pinyin_loading : R.string.pinyin_mode_enabled)
                 : R.string.pinyin_mode_disabled, Toast.LENGTH_SHORT).show();
@@ -2086,8 +2121,8 @@ public class LatinIME extends InputMethodService implements
         }
         mShowingPinyinCandidates = false;
         mPinyinDisplayIndices.clear();
-        clearSuggestions();
-        if (isPinyinActive()) setCandidatesViewShownInternal(false, false);
+        if (isPinyinActive()) showPinyinCandidates();
+        else clearSuggestions();
     }
 
     private void refreshPinyinComposition() {
@@ -2105,11 +2140,20 @@ public class LatinIME extends InputMethodService implements
 
     private void showPinyinCandidates() {
         if (!isPinyinActive()) return;
-        boolean visible = !mPinyin.isEmpty();
+        PinyinCandidateStrip state = pinyinStripState();
+        boolean visible = state != PinyinCandidateStrip.HIDDEN;
         setCandidatesViewShownInternal(visible, false);
-        mShowingPinyinCandidates = visible;
+        mShowingPinyinCandidates = state == PinyinCandidateStrip.COMPOSING;
         mPinyinDisplayIndices.clear();
-        if (mCandidateView == null) return;
+        if (!visible || mCandidateView == null) return;
+        setPinyinStripHeight(true);
+        if (state == PinyinCandidateStrip.EMPTY) {
+            closePinyinCandidates();
+            setPinyinExpandVisible(false);
+            mCandidateView.setSuggestions(null, true, true, false);
+            applyCandidateTheme();
+            return;
+        }
         if (mPinyinExpand == null && mCandidateViewContainer != null) {
             mPinyinExpand = new android.widget.ImageButton(this);
             mPinyinExpand.setImageResource(R.drawable.ic_candidates_expand);
@@ -2122,9 +2166,8 @@ public class LatinIME extends InputMethodService implements
             int touchSize = Math.round(48 * getResources().getDisplayMetrics().density);
             mCandidateViewContainer.addView(mPinyinExpand, new LinearLayout.LayoutParams(touchSize, -1));
         }
-        if (!visible || mPinyin.size() == 0) closePinyinCandidates();
-        setPinyinStripHeight(visible);
-        setPinyinExpandVisible(visible && (mPinyin.size() > 1 || mExpandedPinyin != null));
+        if (mPinyin.size() == 0) closePinyinCandidates();
+        setPinyinExpandVisible(mPinyin.size() > 1 || mExpandedPinyin != null);
         if (mExpandedPinyin != null) renderPinyinCandidates();
         ArrayList<CharSequence> labels = new ArrayList<>();
         int start = mPinyin.page() * PinyinComposition.PAGE_SIZE;
@@ -3110,7 +3153,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     private boolean isCandidateStripVisible() {
-        return isPredictionOn();
+        return isPredictionOn() || pinyinStripState() != PinyinCandidateStrip.HIDDEN;
     }
 
     private void switchToKeyboardView() {
@@ -3139,7 +3182,7 @@ public class LatinIME extends InputMethodService implements
             boolean completions, boolean typedWordValid,
             boolean haveMinimalSuggestion) {
 
-        setPinyinStripHeight(false);
+        setPinyinStripHeight(pinyinStripState() == PinyinCandidateStrip.EMPTY);
         setPinyinExpandVisible(false);
         closePinyinCandidates();
         if (mIsShowingHint) {
@@ -3595,7 +3638,8 @@ public class LatinIME extends InputMethodService implements
         mAutoCapActive = mAutoCapPref && mLanguageSwitcher.allowAutoCap();
         mDeadKeysActive = mLanguageSwitcher.allowDeadKeys();
         updateShiftKeyState(getCurrentInputEditorInfo());
-        setCandidatesViewShown(isPredictionOn());
+        if (isPinyinActive()) showPinyinCandidates();
+        else setCandidatesViewShown(isPredictionOn());
     }
 
     void paste() {
@@ -3715,7 +3759,7 @@ public class LatinIME extends InputMethodService implements
             // in portrait mode, or if suggestions in landscape enabled.
             mSuggestionForceOff = false;
             mSuggestionForceOn = false;
-            setCandidatesViewShown(isPredictionOn());
+            if (!isPinyinActive()) setCandidatesViewShown(isPredictionOn());
         } else if (PREF_SHOW_SUGGESTIONS.equals(key)) {
             mShowSuggestions = sharedPreferences.getBoolean(
                     PREF_SHOW_SUGGESTIONS, res.getBoolean(R.bool.default_suggestions));
@@ -3773,6 +3817,8 @@ public class LatinIME extends InputMethodService implements
             launchSettings();
         } else if (action.equals("toggle_pinyin")) {
             applyPinyinMode(!mPinyinMode);
+        } else if (PinyinCandidateStrip.ACTION.equals(action)) {
+            togglePinyinStrip();
         } else if (action.equals("suggestions")) {
             if (isPinyinActive()) {
                 showPinyinCandidates();

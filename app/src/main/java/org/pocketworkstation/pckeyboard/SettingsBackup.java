@@ -132,6 +132,9 @@ final class SettingsBackup {
                 }
             }
         }
+        PreferenceRule pinnedStrip = new PreferenceRule();
+        pinnedStrip.bool = true;
+        rules.put(PinyinCandidateStrip.PREFERENCE, pinnedStrip);
         rules.put("input_language", new PreferenceRule());
         rules.put("selected_languages", new PreferenceRule());
         return rules;

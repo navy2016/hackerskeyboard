@@ -17,4 +17,8 @@
     <string name="backup_export_notice_message">The export contains settings and learned words and is not encrypted. Save it only to a trusted location and do not share it carelessly.</string>
     <string name="backup_export_action">Continue export</string>
     <string name="backup_operation_failed">The operation failed. Check the file and available storage, then try again.</string>
+    <string name="swipe_toggle_pinyin_strip">Toggle always showing the Pinyin candidate bar</string>
+    <string name="pinyin_strip_requires_pinyin">Switch to Pinyin first.</string>
+    <string name="pinyin_strip_always">Pinyin candidate bar: always visible</string>
+    <string name="pinyin_strip_auto">Pinyin candidate bar: while typing</string>
 </resources>

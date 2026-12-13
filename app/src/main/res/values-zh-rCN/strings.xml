@@ -206,7 +206,12 @@
         <item>下一种语言</item>
         <item>粘贴</item>
         <item>@string/swipe_toggle_pinyin</item>
+        <item>@string/swipe_toggle_pinyin_strip</item>
     </string-array>
+    <string name="swipe_toggle_pinyin_strip">切换拼音候选区常显</string>
+    <string name="pinyin_strip_requires_pinyin">请先切换到拼音输入</string>
+    <string name="pinyin_strip_always">拼音候选区：常显</string>
+    <string name="pinyin_strip_auto">拼音候选区：按需显示</string>
     <string name="title_popup_content">长按弹出键盘内容</string>
     <string-array name="popup_content_entries">
         <item>不弹出</item>

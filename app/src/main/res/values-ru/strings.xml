@@ -288,6 +288,7 @@
 	<item>Следующий язык</item>
 	<item>Слава Украине!</item>
         <item>@string/swipe_toggle_pinyin</item>
+        <item>@string/swipe_toggle_pinyin_strip</item>
     </string-array>
 
     <string name="title_popup_content">Всплывающая мини клавиатура</string>
