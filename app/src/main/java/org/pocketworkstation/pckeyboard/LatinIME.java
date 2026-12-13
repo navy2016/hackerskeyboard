@@ -2123,6 +2123,7 @@ public class LatinIME extends InputMethodService implements
             mCandidateViewContainer.addView(mPinyinExpand, new LinearLayout.LayoutParams(touchSize, -1));
         }
         if (!visible || mPinyin.size() == 0) closePinyinCandidates();
+        setPinyinStripHeight(visible);
         setPinyinExpandVisible(visible && (mPinyin.size() > 1 || mExpandedPinyin != null));
         if (mExpandedPinyin != null) renderPinyinCandidates();
         ArrayList<CharSequence> labels = new ArrayList<>();
@@ -2136,6 +2137,25 @@ public class LatinIME extends InputMethodService implements
         applyCandidateTheme();
     }
 
+    private void setPinyinStripHeight(boolean pinyinVisible) {
+        if (mCandidateViewContainer == null) return;
+        int baseHeight = getResources().getDimensionPixelSize(R.dimen.candidate_strip_height);
+        int targetHeight = pinyinVisible ? PinyinCandidateHeight.stableHeight(
+                baseHeight, Math.round(48 * getResources().getDisplayMetrics().density)) : baseHeight;
+        ViewGroup.LayoutParams containerParams = mCandidateViewContainer.getLayoutParams();
+        if (containerParams != null && containerParams.height != targetHeight) {
+            containerParams.height = targetHeight;
+            mCandidateViewContainer.setLayoutParams(containerParams);
+        }
+        if (mCandidateView != null) {
+            ViewGroup.LayoutParams candidateParams = mCandidateView.getLayoutParams();
+            if (candidateParams != null && candidateParams.height != targetHeight) {
+                candidateParams.height = targetHeight;
+                mCandidateView.setLayoutParams(candidateParams);
+            }
+        }
+    }
+
     private void setPinyinExpandVisible(boolean visible) {
         if (mPinyinExpand == null) return;
         mPinyinExpand.setVisibility(visible ? View.VISIBLE : View.GONE);
@@ -2143,12 +2163,6 @@ public class LatinIME extends InputMethodService implements
         mPinyinExpand.setRotation(mExpandedPinyin == null ? 0 : 180);
         mPinyinExpand.setContentDescription(getString(mExpandedPinyin == null
                 ? R.string.pinyin_show_all : R.string.pinyin_collapse));
-        ViewGroup.LayoutParams params = mCandidateViewContainer.getLayoutParams();
-        if (params != null) {
-            int height = getResources().getDimensionPixelSize(R.dimen.candidate_strip_height);
-            params.height = visible ? Math.max(height, Math.round(48 * getResources().getDisplayMetrics().density)) : height;
-            mCandidateViewContainer.setLayoutParams(params);
-        }
     }
 
     private void openPinyinCandidates() {
@@ -3125,6 +3139,7 @@ public class LatinIME extends InputMethodService implements
             boolean completions, boolean typedWordValid,
             boolean haveMinimalSuggestion) {
 
+        setPinyinStripHeight(false);
         setPinyinExpandVisible(false);
         closePinyinCandidates();
         if (mIsShowingHint) {
