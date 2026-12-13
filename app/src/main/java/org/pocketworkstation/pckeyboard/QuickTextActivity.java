@@ -79,13 +79,13 @@ public class QuickTextActivity extends Activity {
     private int foreground, background, muted, accent;
     private boolean returning;
     private int searchGeneration;
+    private int pendingSearchGeneration;
     private final Runnable applySearchFilter = () -> {
         int generation = searchGeneration;
         if (generation == pendingSearchGeneration && session != null && session.page == RESULTS) {
             updateResults(true);
         }
     };
-    private int pendingSearchGeneration;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
