@@ -50,32 +50,51 @@ public class PinyinCandidateStripTest {
     }
 
     @Test public void hideCallbackSuspendsVisibilityRequestsThenPinnedStripRestoresAsEmpty() {
-        boolean pinyinMode = true;
-        PinyinComposition composition = new PinyinComposition();
-        composition.append('n');
-        composition.append('i');
-        assertEquals(COMPOSING, resolve(pinyinMode, true, false, true, true));
-        PinyinCandidateStrip duringHide = resolve(pinyinMode, false, false, true, true);
-        assertEquals(SUSPENDED, duringHide);
-        assertFalse(duringHide.shouldUpdateWindowVisibility());
-        assertEquals("ni", composition.text());
-        assertTrue(pinyinMode);
-        assertEquals(COMPOSING, resolve(pinyinMode, true, false, true, true));
-        composition.clear();
-        assertEquals(EMPTY, resolve(pinyinMode, true, false, true, false));
-        assertEquals(HIDDEN, resolve(false, true, false, true, false));
+        for (ShuangpinScheme scheme : ShuangpinScheme.values()) {
+            PinyinComposition composition = new PinyinComposition();
+            composition.setScheme(scheme);
+            for (int cycle = 0; cycle < 20; cycle++) {
+                assertEquals(EMPTY, resolve(true, true, false, true, !composition.isEmpty()));
+                if (cycle % 2 == 0) {
+                    composition.append('n');
+                    composition.append('i');
+                    composition.update(Arrays.asList(new PinyinEngine.Candidate("你", 2)));
+                    assertEquals(COMPOSING, resolve(true, true, false, true, !composition.isEmpty()));
+                }
+                assertFalse(resolve(true, false, false, true, !composition.isEmpty()).shouldUpdateWindowVisibility());
+                if (cycle % 4 < 2) composition.clear();
+                else assertEquals(cycle % 2 == 0 ? "ni" : "", composition.takeRaw());
+                assertEquals(0, composition.size());
+                assertTrue(composition.isEmpty());
+                assertSame(scheme, composition.scheme());
+                assertEquals(SUSPENDED, resolve(true, false, false, true, !composition.isEmpty()));
+                assertEquals(EMPTY, resolve(true, true, false, true, !composition.isEmpty()));
+            }
+        }
     }
 
     @Test public void automaticModeNeverPinsAfterCompositionWhenKeyboardIsRestored() {
-        boolean pinyinMode = true;
         PinyinComposition composition = new PinyinComposition();
         composition.append('n');
-        assertEquals(SUSPENDED, resolve(pinyinMode, false, false, false, true));
-        assertFalse(resolve(pinyinMode, false, false, false, true).shouldUpdateWindowVisibility());
+        assertEquals(SUSPENDED, resolve(true, false, false, false, !composition.isEmpty()));
         composition.clear();
-        assertEquals(HIDDEN, resolve(pinyinMode, true, false, false, composition.isEmpty()));
-        assertTrue(resolve(pinyinMode, true, false, false, composition.isEmpty()).shouldUpdateWindowVisibility());
-        assertTrue(pinyinMode);
+        PinyinCandidateStrip restored = resolve(true, true, false, false, !composition.isEmpty());
+        assertEquals(HIDDEN, restored);
+        assertTrue(restored.shouldUpdateWindowVisibility());
+        assertFalse(restored.isVisible());
+    }
+
+    @Test public void losingConnectionOrClosingToolsCannotRequestAnotherHideDuringFinish() {
+        for (boolean pinned : new boolean[]{true, false}) {
+            for (boolean composing : new boolean[]{true, false}) {
+                for (boolean blocked : new boolean[]{true, false}) {
+                    PinyinCandidateStrip closing = resolve(true, false, blocked, pinned, composing);
+                    assertEquals(SUSPENDED, closing);
+                    assertFalse(closing.shouldUpdateWindowVisibility());
+                    assertFalse(closing.isVisible());
+                }
+            }
+        }
     }
 
     @Test public void onlyActivePinyinOrToolsChangesMayRequestCandidateVisibility() {
