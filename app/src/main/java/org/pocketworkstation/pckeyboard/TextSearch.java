@@ -11,9 +11,15 @@ final class TextSearch {
         return query.substring(0, end);
     }
 
+    static String normalize(String text) {
+        return text == null ? "" : text.toLowerCase(Locale.ROOT);
+    }
+
     static boolean matches(String text, String query) {
-        String normalized = query(query);
-        return text != null && (normalized.isEmpty()
-                || text.toLowerCase(Locale.ROOT).contains(normalized.toLowerCase(Locale.ROOT)));
+        return text != null && matchesNormalized(normalize(text), normalize(query(query)));
+    }
+
+    static boolean matchesNormalized(String normalizedText, String normalizedQuery) {
+        return normalizedQuery.isEmpty() || normalizedText.contains(normalizedQuery);
     }
 }

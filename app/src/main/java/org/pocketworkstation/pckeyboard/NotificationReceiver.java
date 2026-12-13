@@ -21,7 +21,9 @@ public class NotificationReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        if (intent == null) return;
         String action = intent.getAction();
+        if (!NotificationActions.accepts(action)) return;
         Log.i(TAG, "NotificationReceiver.onReceive called, action=" + action);
 
         if (action.equals(ACTION_SHOW)) {

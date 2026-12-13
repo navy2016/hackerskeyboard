@@ -528,14 +528,16 @@ public class LatinIME extends InputMethodService implements
             mNotificationReceiver = new NotificationReceiver(this);
             final IntentFilter pFilter = new IntentFilter(NotificationReceiver.ACTION_SHOW);
             pFilter.addAction(NotificationReceiver.ACTION_SETTINGS);
-            ContextCompat.registerReceiver(this,mNotificationReceiver, pFilter,
-                                           ContextCompat.RECEIVER_EXPORTED);
+            ContextCompat.registerReceiver(this, mNotificationReceiver, pFilter,
+                    ContextCompat.RECEIVER_NOT_EXPORTED);
 
-            Intent notificationIntent = new Intent(NotificationReceiver.ACTION_SHOW);
+            Intent notificationIntent = new Intent(NotificationReceiver.ACTION_SHOW)
+                    .setPackage(getPackageName());
             PendingIntent contentIntent = PendingIntent.getBroadcast(getApplicationContext(), 1, notificationIntent, PendingIntent.FLAG_IMMUTABLE);
             //PendingIntent contentIntent = PendingIntent.getActivity(this, 0, notificationIntent, 0);
 
-            Intent configIntent = new Intent(NotificationReceiver.ACTION_SETTINGS);
+            Intent configIntent = new Intent(NotificationReceiver.ACTION_SETTINGS)
+                    .setPackage(getPackageName());
             PendingIntent configPendingIntent =
                     PendingIntent.getBroadcast(getApplicationContext(), 2, configIntent,
 					       PendingIntent.FLAG_IMMUTABLE);
@@ -2420,9 +2422,10 @@ public class LatinIME extends InputMethodService implements
         boolean insert = mTextToolsReturn.returningInsert();
         if (!mTextToolsReturn.matches(info.packageName, info.fieldId, info.inputType,
                 android.os.SystemClock.elapsedRealtime())) {
-            if (insert && !getPackageName().equals(info.packageName)) {
+            if (mTextToolsReturn.hasRequest() && !getPackageName().equals(info.packageName)) {
                 mTextToolsReturn.clear();
-                Toast.makeText(this, R.string.text_tools_insert_unavailable, Toast.LENGTH_LONG).show();
+                if (insert) Toast.makeText(this, R.string.text_tools_insert_unavailable,
+                        Toast.LENGTH_LONG).show();
             }
             return;
         }
@@ -3642,6 +3645,9 @@ public class LatinIME extends InputMethodService implements
                 catch (IOException e) { Toast.makeText(this, R.string.text_tools_store_error, Toast.LENGTH_LONG).show(); }
             }
             closeTextTools(true);
+        } else if ("pref_candidate_scale".equals(key)) {
+            if (mCandidateView != null) mCandidateView.applyScale(sKeyboardSettings.candidateScalePref);
+            if (mExpandedPinyin != null) renderPinyinCandidates();
         } else if (PREF_NO_PERSONALIZED_LEARNING.equals(key)) {
             mProhibitLearning = sharedPreferences.getBoolean(key, true);
             EditorInfo editor = getCurrentInputEditorInfo();

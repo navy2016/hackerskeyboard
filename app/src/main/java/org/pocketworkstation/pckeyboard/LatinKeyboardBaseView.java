@@ -840,7 +840,6 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
                     getPaddingLeft() + getPaddingRight(), getPaddingTop() + getPaddingBottom());
         } else {
             int width = MeasureSpec.getSize(widthMeasureSpec);
-            Log.i(TAG, "onMeasure width=" + width);
 
             // workaround for those small "popup" keyboards. There
             // should be a proper fix specifying the correct width in
@@ -848,7 +847,6 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
             // in which layout is this set?
             int oldWidth = mKeyboard.getMinWidth();
             if(width > oldWidth) {
-                Log.i(TAG, "Reducing width from "+width+" to "+oldWidth);
                 width = oldWidth;
             }
 
@@ -880,7 +878,6 @@ public class LatinKeyboardBaseView extends View implements PointerTracker.UIProx
     @Override
     public void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        Log.i(TAG, "onSizeChanged, w=" + w + ", h=" + h);
         mViewWidth = w;
         // Release the buffer, if any and it will be reallocated on the next draw
         mBuffer = null;

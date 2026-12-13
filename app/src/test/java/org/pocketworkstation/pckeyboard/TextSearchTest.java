@@ -13,6 +13,13 @@ public class TextSearchTest {
         assertTrue(TextSearch.matches(text, ""));
         assertEquals("Hello 世界 😀", text);
     }
+    @Test public void normalizedMatcherPreservesLocaleIndependentCaseBehavior() {
+        assertTrue(TextSearch.matches("Hello 世界 😀", "HELLO"));
+        assertTrue(TextSearch.matches("Istanbul", "i"));
+        assertFalse(TextSearch.matches("Istanbul", "İ"));
+        assertFalse(TextSearch.matches(null, ""));
+    }
+
     @Test public void queryBoundsDoNotSplitSurrogatePair() {
         assertEquals("", TextSearch.query(null));
         assertEquals(256, TextSearch.query("x".repeat(400)).length());

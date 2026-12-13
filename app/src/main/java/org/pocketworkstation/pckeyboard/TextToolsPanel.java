@@ -8,6 +8,8 @@ import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -30,6 +32,8 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import lu.knaff.alain.son_of_hacker.R;
 
@@ -42,6 +46,8 @@ public class TextToolsPanel extends LinearLayout {
         void onEndSelection();
     }
 
+    private static final ExecutorService IO = Executors.newSingleThreadExecutor();
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static boolean lastPhrases;
     private static final String[] SEARCH = {"", ""};
     private TextView selectionDone;
@@ -60,6 +66,7 @@ public class TextToolsPanel extends LinearLayout {
     private static final int[] LAST_OFFSET = new int[2];
     private Listener listener;
     private final QuickTextStore store;
+    private final boolean allowClipboardPersistence;
     private final int foreground;
     private final int background;
     private final int surface;
@@ -69,6 +76,7 @@ public class TextToolsPanel extends LinearLayout {
     private final int selectionColor;
     private final List<CardData> cards = new ArrayList<>();
     private ListView list;
+    private CardsAdapter cardsAdapter;
     private TextView clipboardTab;
     private TextView phrasesTab;
     private PopupWindow popup;
@@ -98,6 +106,7 @@ public class TextToolsPanel extends LinearLayout {
     public TextToolsPanel(Context context, Listener listener, boolean allowClipboardPersistence) {
         super(context);
         this.listener = listener;
+        this.allowClipboardPersistence = allowClipboardPersistence;
         store = new QuickTextStore(new File(context.getNoBackupFilesDir(), "quick-text"),
                 TextToolsPreferences.phraseLimit(context));
         int theme = KeyboardTheme.current(context);
@@ -118,8 +127,16 @@ public class TextToolsPanel extends LinearLayout {
         if (Build.VERSION.SDK_INT >= 26) {
             setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         }
-        captureNotice = ClipboardAccess.capture(context, false, allowClipboardPersistence);
         render();
+        Context app = context.getApplicationContext();
+        IO.execute(() -> {
+            int notice = ClipboardAccess.capture(app, false, this.allowClipboardPersistence);
+            MAIN.post(() -> {
+                if (released) return;
+                captureNotice = notice;
+                if (!phrases) refresh();
+            });
+        });
     }
 
     public void release() {
@@ -218,22 +235,7 @@ public class TextToolsPanel extends LinearLayout {
             addView(filter);
         }
         cards.clear();
-        int emptyMessage = phrases ? R.string.text_tools_phrases_empty : R.string.text_tools_clipboard_empty;
-        try {
-            if (phrases) {
-                for (QuickTextStore.Entry entry : store.list()) {
-                    if (TextSearch.matches(entry.text, query)) cards.add(new CardData(entry.text, entry.id));
-                }
-            } else {
-                for (String text : ClipboardAccess.list(getContext())) {
-                    if (TextSearch.matches(text, query)) cards.add(new CardData(text, -1));
-                }
-                if (captureNotice != 0) emptyMessage = captureNotice;
-            }
-        } catch (IOException e) {
-            emptyMessage = R.string.text_tools_store_error;
-        }
-        if (!query.isEmpty() && cards.isEmpty()) emptyMessage = R.string.text_tools_search_empty;
+        int emptyMessage = R.string.text_tools_working;
         FrameLayout container = new FrameLayout(getContext());
         list = new ListView(getContext());
         list.setDivider(null);
@@ -241,7 +243,8 @@ public class TextToolsPanel extends LinearLayout {
         list.setSelector(android.R.color.transparent);
         list.setClipToPadding(false);
         list.setPadding(dp(2), dp(2), dp(2), dp(4));
-        list.setAdapter(new CardsAdapter());
+        cardsAdapter = new CardsAdapter();
+        list.setAdapter(cardsAdapter);
         list.setOnScrollListener(new AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(AbsListView view, int state) {
                 listScrolling = state != SCROLL_STATE_IDLE;
@@ -261,14 +264,39 @@ public class TextToolsPanel extends LinearLayout {
         addView(container, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
         int tab = phrases ? 1 : 0;
         list.setSelectionFromTop(LAST_POSITION[tab], LAST_OFFSET[tab]);
-        if (!phrases && captureNotice != 0 && !cards.isEmpty()) {
-            int notice = captureNotice;
-            post(() -> {
-                if (active() && generation == renderGeneration) {
-                    Toast.makeText(getContext(), notice, Toast.LENGTH_SHORT).show();
+        final boolean requestedPhrases = phrases;
+        final Context app = getContext().getApplicationContext();
+        IO.execute(() -> {
+            List<CardData> loaded = new ArrayList<>();
+            int failure = 0;
+            try {
+                if (requestedPhrases) {
+                    for (QuickTextStore.Entry entry : store.list()) {
+                        if (TextSearch.matches(entry.text, query)) loaded.add(new CardData(entry.text, entry.id));
+                    }
+                } else {
+                    for (String text : ClipboardAccess.list(app)) {
+                        if (TextSearch.matches(text, query)) loaded.add(new CardData(text, -1));
+                    }
+                }
+            } catch (IOException e) {
+                failure = R.string.text_tools_store_error;
+            }
+            final int error = failure;
+            MAIN.post(() -> {
+                if (released || generation != renderGeneration || phrases != requestedPhrases
+                        || !SEARCH[requestedPhrases ? 1 : 0].equals(query)) return;
+                cards.clear();
+                cards.addAll(loaded);
+                empty.setText(getContext().getString(error != 0 ? error
+                        : !query.isEmpty() && cards.isEmpty() ? R.string.text_tools_search_empty
+                        : requestedPhrases ? R.string.text_tools_phrases_empty : R.string.text_tools_clipboard_empty));
+                cardsAdapter.notifyDataSetChanged();
+                if (active() && !requestedPhrases && captureNotice != 0 && !cards.isEmpty()) {
+                    Toast.makeText(getContext(), captureNotice, Toast.LENGTH_SHORT).show();
                 }
             });
-        }
+        });
     }
 
     private TextView tab(int resource, boolean target) {
@@ -353,24 +381,37 @@ public class TextToolsPanel extends LinearLayout {
         if (data.id > 0) {
             edit(data.id);
         } else {
-            try {
-                store.add(data.text);
-                closeReveal();
-                Toast.makeText(getContext(), R.string.text_tools_saved, Toast.LENGTH_SHORT).show();
-            } catch (IOException e) {
-                error();
-            }
+            closeReveal();
+            IO.execute(() -> {
+                boolean failed = false;
+                try { store.add(data.text); } catch (IOException e) { failed = true; }
+                final boolean failure = failed;
+                MAIN.post(() -> {
+                    if (!active()) return;
+                    if (failure) error();
+                    else {
+                        Toast.makeText(getContext(), R.string.text_tools_saved, Toast.LENGTH_SHORT).show();
+                        refresh();
+                    }
+                });
+            });
         }
     }
 
     private void delete(CardData data) {
-        try {
-            if (data.id > 0) store.delete(data.id);
-            else ClipboardAccess.delete(getContext(), data.text);
-            refresh();
-        } catch (IOException e) {
-            error();
-        }
+        Context app = getContext().getApplicationContext();
+        IO.execute(() -> {
+            boolean failed = false;
+            try {
+                if (data.id > 0) store.delete(data.id);
+                else ClipboardAccess.delete(app, data.text);
+            } catch (IOException e) { failed = true; }
+            final boolean failure = failed;
+            MAIN.post(() -> {
+                if (!active()) return;
+                if (failure) error(); else refresh();
+            });
+        });
     }
 
     private void confirmClear() {
@@ -383,15 +424,22 @@ public class TextToolsPanel extends LinearLayout {
         LinearLayout buttons = row();
         buttons.addView(menuAction(R.string.text_tools_cancel, this::dismissPopup), weighted());
         buttons.addView(menuAction(R.string.text_tools_confirm_clear, () -> {
-            try {
-                if (clearPhrases) store.clear();
-                else ClipboardAccess.clear(getContext());
-                LAST_POSITION[clearPhrases ? 1 : 0] = 0;
-                LAST_OFFSET[clearPhrases ? 1 : 0] = 0;
-                render();
-            } catch (IOException e) {
-                error();
-            }
+            Context app = getContext().getApplicationContext();
+            IO.execute(() -> {
+                boolean failed = false;
+                try {
+                    if (clearPhrases) store.clear();
+                    else ClipboardAccess.clear(app);
+                } catch (IOException e) { failed = true; }
+                final boolean failure = failed;
+                MAIN.post(() -> {
+                    if (!active()) return;
+                    if (failure) { error(); return; }
+                    LAST_POSITION[clearPhrases ? 1 : 0] = 0;
+                    LAST_OFFSET[clearPhrases ? 1 : 0] = 0;
+                    render();
+                });
+            });
         }), weighted());
         menu.addView(buttons);
         showPopup(menu, true);

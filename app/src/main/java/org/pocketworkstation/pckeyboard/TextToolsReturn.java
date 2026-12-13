@@ -45,6 +45,7 @@ final class TextToolsReturn {
 
     boolean hasInsert() { return pendingText != null; }
     boolean returningInsert() { return returning && pendingText != null; }
+    boolean hasRequest() { return token != null; }
 
     boolean cancelInsert(String supplied) {
         if (pendingText == null || token == null || !token.equals(supplied)) return false;

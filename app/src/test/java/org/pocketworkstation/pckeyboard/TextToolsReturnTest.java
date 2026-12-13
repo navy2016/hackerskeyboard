@@ -114,6 +114,15 @@ public class TextToolsReturnTest {
         assertFalse(request.cancelInsert("token"));
     }
 
+    @Test public void mismatchCanBeDistinguishedFromMissingOriginalEditor() {
+        TextToolsReturn request = new TextToolsReturn();
+        request.prepare("token", "example.editor", 12, 1, 100);
+        assertTrue(request.hasRequest());
+        assertFalse(request.matches("other.editor", 12, 1, 101));
+        request.clear();
+        assertFalse(request.hasRequest());
+    }
+
     @Test public void expiredOrRestartedStateNeverReopensPanel() {
         TextToolsReturn request = new TextToolsReturn();
         assertFalse(request.request("missing", 0));

@@ -45,6 +45,28 @@ public class TextSearchModelTest {
         assertEquals(0, model.selectedCount());
     }
 
+    @Test public void normalizedSearchMatchesUnicodeAndInvalidatesOnlyOnQueryOrRecordChanges() {
+        TextSearchModel model = new TextSearchModel();
+        List<TextSearchModel.Record> source = Arrays.asList(
+                new TextSearchModel.Record(1, "Straße 世界 😀", false),
+                new TextSearchModel.Record(2, "Other", false));
+        model.replace(source);
+        model.filter(false, "STRASSE");
+        assertTrue(model.matches().isEmpty());
+        model.filter(false, "世界");
+        List<TextSearchModel.Record> first = model.matches();
+        assertEquals("Straße 世界 😀", first.get(0).text);
+        assertSame(first, model.matches());
+        model.filter(false, "世界");
+        assertSame(first, model.matches());
+        model.filter(false, "😀");
+        assertEquals(1, model.matches().size());
+        model.replace(Arrays.asList(new TextSearchModel.Record(1, "updated", false)));
+        assertTrue(model.matches().isEmpty());
+        model.filter(false, "UPDATED");
+        assertEquals(1, model.matches().size());
+    }
+
     @Test public void editsThatNoLongerMatchAreRemovedWithoutChangingQuery() {
         TextSearchModel model = new TextSearchModel();
         model.filter(false, "HELLO");

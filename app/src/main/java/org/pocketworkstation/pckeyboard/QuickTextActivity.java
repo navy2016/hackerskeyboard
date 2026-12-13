@@ -52,6 +52,7 @@ public class QuickTextActivity extends Activity {
     public static final String EXTRA_QUERIES = "search_queries";
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final long SEARCH_DEBOUNCE_MS = 120;
     private static final int RESULTS = 0, PREVIEW = 1, EDITOR = 2;
 
     private static final class Session {
@@ -77,6 +78,14 @@ public class QuickTextActivity extends Activity {
     private List<TextSearchModel.Record> visible = Collections.emptyList();
     private int foreground, background, muted, accent;
     private boolean returning;
+    private int searchGeneration;
+    private final Runnable applySearchFilter = () -> {
+        int generation = searchGeneration;
+        if (generation == pendingSearchGeneration && session != null && session.page == RESULTS) {
+            updateResults(true);
+        }
+    };
+    private int pendingSearchGeneration;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -305,7 +314,13 @@ public class QuickTextActivity extends Activity {
             clear.setVisibility(search.length() == 0 ? View.GONE : View.VISIBLE);
             session.model.clearSelection();
             session.positions[tab()] = 0; session.offsets[tab()] = 0;
-            updateResults(true);
+            visible = Collections.emptyList();
+            adapter.notifyDataSetChanged();
+            status.setText(R.string.text_tools_working);
+            status.setVisibility(View.VISIBLE);
+            pendingSearchGeneration = ++searchGeneration;
+            MAIN.removeCallbacks(applySearchFilter);
+            MAIN.postDelayed(applySearchFilter, SEARCH_DEBOUNCE_MS);
         }));
         search.setOnEditorActionListener((view, action, event) -> {
             if (action == EditorInfo.IME_ACTION_SEARCH) { hideKeyboard(); return true; }
@@ -350,6 +365,8 @@ public class QuickTextActivity extends Activity {
 
     private void updateResults(boolean restorePosition) {
         if (session.page != RESULTS || adapter == null) return;
+        MAIN.removeCallbacks(applySearchFilter);
+        pendingSearchGeneration = ++searchGeneration;
         session.model.filter(session.clipboard, session.queries[tab()]);
         visible = session.model.matches();
         adapter.notifyDataSetChanged();

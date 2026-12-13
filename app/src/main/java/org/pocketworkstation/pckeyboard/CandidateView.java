@@ -79,7 +79,8 @@ public class CandidateView extends View {
     private int mColorRecommended;
     private int mColorOther;
     private final Paint mPaint;
-    private final int mDescent;
+    private int mDescent;
+    private final float mBaseTextSize;
     private boolean mScrolled;
     private boolean mShowingAddToDictionary;
     private CharSequence mAddToDictionaryHint;
@@ -125,7 +126,9 @@ public class CandidateView extends View {
         mPaint = new Paint();
         mPaint.setColor(mColorNormal);
         mPaint.setAntiAlias(true);
-        mPaint.setTextSize(mPreviewText.getTextSize() * LatinIME.sKeyboardSettings.candidateScalePref);
+        mBaseTextSize = mPreviewText.getTextSize();
+        mPaint.setTextSize(CandidateTextScale.scaledSize(mBaseTextSize,
+                LatinIME.sKeyboardSettings.candidateScalePref));
         mPaint.setStrokeWidth(0);
         mPaint.setTextAlign(Align.CENTER);
         mDescent = (int) mPaint.descent();
@@ -200,6 +203,17 @@ public class CandidateView extends View {
      */
     public void setService(LatinIME listener) {
         mService = listener;
+    }
+
+    void applyScale(float scale) {
+        if (!Float.isFinite(scale) || scale <= 0) return;
+        mPaint.setTextSize(CandidateTextScale.scaledSize(mBaseTextSize, scale));
+        mDescent = (int) mPaint.descent();
+        Arrays.fill(mWordWidth, 0);
+        Arrays.fill(mWordX, 0);
+        _onDraw(null);
+        requestLayout();
+        invalidate();
     }
 
     public void applyTheme(int id) {
