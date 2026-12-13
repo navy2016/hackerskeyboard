@@ -41,10 +41,49 @@ public class PinyinCandidateStripTest {
     @Test public void keyboardAndToolsLifecycleOverridePinnedChoice() {
         for (boolean composing : new boolean[]{true, false}) {
             assertEquals(HIDDEN, resolve(false, true, false, true, composing));
-            assertEquals(HIDDEN, resolve(true, false, false, true, composing));
+            PinyinCandidateStrip state = resolve(true, false, false, true, composing);
+            assertEquals(SUSPENDED, state);
+            assertFalse(state.shouldUpdateWindowVisibility());
             assertEquals(HIDDEN, resolve(true, true, true, true, composing));
         }
         assertEquals(EMPTY, resolve(true, true, false, true, false));
+    }
+
+    @Test public void hideCallbackSuspendsVisibilityRequestsThenPinnedStripRestoresAsEmpty() {
+        boolean pinyinMode = true;
+        PinyinComposition composition = new PinyinComposition();
+        composition.append('n');
+        composition.append('i');
+        assertEquals(COMPOSING, resolve(pinyinMode, true, false, true, true));
+        PinyinCandidateStrip duringHide = resolve(pinyinMode, false, false, true, true);
+        assertEquals(SUSPENDED, duringHide);
+        assertFalse(duringHide.shouldUpdateWindowVisibility());
+        assertEquals("ni", composition.text());
+        assertTrue(pinyinMode);
+        assertEquals(COMPOSING, resolve(pinyinMode, true, false, true, true));
+        composition.clear();
+        assertEquals(EMPTY, resolve(pinyinMode, true, false, true, false));
+        assertEquals(HIDDEN, resolve(false, true, false, true, false));
+    }
+
+    @Test public void automaticModeNeverPinsAfterCompositionWhenKeyboardIsRestored() {
+        boolean pinyinMode = true;
+        PinyinComposition composition = new PinyinComposition();
+        composition.append('n');
+        assertEquals(SUSPENDED, resolve(pinyinMode, false, false, false, true));
+        assertFalse(resolve(pinyinMode, false, false, false, true).shouldUpdateWindowVisibility());
+        composition.clear();
+        assertEquals(HIDDEN, resolve(pinyinMode, true, false, false, composition.isEmpty()));
+        assertTrue(resolve(pinyinMode, true, false, false, composition.isEmpty()).shouldUpdateWindowVisibility());
+        assertTrue(pinyinMode);
+    }
+
+    @Test public void onlyActivePinyinOrToolsChangesMayRequestCandidateVisibility() {
+        for (PinyinCandidateStrip state : PinyinCandidateStrip.values()) {
+            assertEquals(state != SUSPENDED, state.shouldUpdateWindowVisibility());
+        }
+        assertEquals(HIDDEN, resolve(true, true, true, true, false));
+        assertTrue(HIDDEN.shouldUpdateWindowVisibility());
     }
 
     @Test public void privateAndStructuredEditorsStayHiddenButTerminalsAllowManualPinyin() {

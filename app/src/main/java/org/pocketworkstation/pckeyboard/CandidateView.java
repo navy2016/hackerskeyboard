@@ -399,6 +399,17 @@ public class CandidateView extends View {
         return mSuggestions;
     }
 
+    void clearForInputFinish() {
+        hidePreview();
+        mPreviewText.setText(null);
+        clear();
+        mShowingCompletions = false;
+        mTypedWordValid = false;
+        mHaveMinimalSuggestion = false;
+        mTotalWidth = mTargetScrollX = 0;
+        scrollTo(0, 0);
+    }
+
     public void clear() {
         // Don't call mSuggestions.clear() because it's being used for logging
         // in LatinIME.pickSuggestionManually().

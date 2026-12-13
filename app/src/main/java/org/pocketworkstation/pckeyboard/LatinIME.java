@@ -810,8 +810,10 @@ public class LatinIME extends InputMethodService implements
         }
 
         // setCandidatesViewShown(true);
-        setCandidatesViewShownInternal(true, false);
-        if (!isPinyinActive()) super.setCandidatesViewShown(true);
+        if (!isPinyinActive()) {
+            setCandidatesViewShownInternal(true, false);
+            super.setCandidatesViewShown(true);
+        }
         // hideWindow breaks subsequent call to onStartInputView which is
         // important for resetting candidate list when changing input field,
         // and for chosing numeric keypad where needed. This happens mostly
@@ -1023,8 +1025,13 @@ public class LatinIME extends InputMethodService implements
         updateShiftKeyState(attribute);
 
         mPredictionOnPref = (mCorrectionMode > 0 || mShowSuggestions);
-        setCandidatesViewShownInternal(isCandidateStripVisible()
-                || mCompletionOn, false /* needsInputViewShown */);
+        if (isPinyinActive()) {
+            if (pinyinStripState().shouldUpdateWindowVisibility()) {
+                showPinyinCandidates();
+            }
+        } else {
+            setCandidatesViewShownInternal(isCandidateStripVisible() || mCompletionOn, false);
+        }
         updateSuggestions();
 
         // If the dictionary is not big enough, don't auto correct
@@ -1096,14 +1103,18 @@ public class LatinIME extends InputMethodService implements
     @Override
     public void onFinishInputView(boolean finishingInput) {
         mPinyinInputViewStarted = false;
+        mHandler.removeMessages(MSG_UPDATE_SUGGESTIONS);
+        mHandler.removeMessages(MSG_UPDATE_OLD_SUGGESTIONS);
         closeTextTools(false);
         if (finishingInput) clearPinyinState();
         else finishPinyinRaw();
-        if (isPinyinActive() && mAlwaysShowPinyinStrip) setCandidatesViewShownInternal(false, false);
+        if (isPinyinActive()) {
+            if (mCandidateView != null) mCandidateView.clearForInputFinish();
+            mPinyinDisplayIndices.clear();
+            mShowingPinyinCandidates = false;
+            if (mPinyinExpand != null) mPinyinExpand.setVisibility(View.GONE);
+        }
         super.onFinishInputView(finishingInput);
-        // Remove penging messages related to update suggestions
-        mHandler.removeMessages(MSG_UPDATE_SUGGESTIONS);
-        mHandler.removeMessages(MSG_UPDATE_OLD_SUGGESTIONS);
     }
 
     @Override
@@ -1263,6 +1274,10 @@ public class LatinIME extends InputMethodService implements
 
     private void setCandidatesViewShownInternal(boolean shown,
             boolean needsInputViewShown) {
+        if (isPinyinActive() && pinyinStripState() == PinyinCandidateStrip.SUSPENDED) {
+            if (!shown && mCandidateView != null) mCandidateView.clearForInputFinish();
+            return;
+        }
 //        Log.i(TAG, "setCandidatesViewShownInternal(" + shown + ", " + needsInputViewShown +
 //                " mCompletionOn=" + mCompletionOn +
 //                " mPredictionOnForMode=" + mPredictionOnForMode +
@@ -1278,6 +1293,12 @@ public class LatinIME extends InputMethodService implements
                 ? mKeyboardSwitcher.getInputView().isShown()
                         : true);
         if (visible) {
+            if (isPinyinActive() && mPinyin.isEmpty() && mCandidateView != null) {
+                mCandidateView.clearForInputFinish();
+                mPinyinDisplayIndices.clear();
+                mShowingPinyinCandidates = false;
+                if (mPinyinExpand != null) mPinyinExpand.setVisibility(View.GONE);
+            }
             if (mCandidateViewContainer == null) {
                 onCreateCandidatesView();
                 setNextSuggestions();
@@ -1952,8 +1973,9 @@ public class LatinIME extends InputMethodService implements
 
     private PinyinCandidateStrip pinyinStripState() {
         return PinyinCandidateStrip.resolve(isPinyinActive(),
-                mPinyinInputViewStarted && !mDestroyed && getCurrentInputConnection() != null,
-                mTextToolsPanel != null, mAlwaysShowPinyinStrip, !mPinyin.isEmpty());
+                mPinyinInputViewStarted && !mDestroyed,
+                mTextToolsPanel != null || getCurrentInputConnection() == null,
+                mAlwaysShowPinyinStrip, !mPinyin.isEmpty());
     }
 
     private void togglePinyinStrip() {
@@ -2141,7 +2163,8 @@ public class LatinIME extends InputMethodService implements
     private void showPinyinCandidates() {
         if (!isPinyinActive()) return;
         PinyinCandidateStrip state = pinyinStripState();
-        boolean visible = state != PinyinCandidateStrip.HIDDEN;
+        if (state == PinyinCandidateStrip.SUSPENDED) return;
+        boolean visible = state.isVisible();
         setCandidatesViewShownInternal(visible, false);
         mShowingPinyinCandidates = state == PinyinCandidateStrip.COMPOSING;
         mPinyinDisplayIndices.clear();
@@ -3153,7 +3176,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     private boolean isCandidateStripVisible() {
-        return isPredictionOn() || pinyinStripState() != PinyinCandidateStrip.HIDDEN;
+        return isPredictionOn() || pinyinStripState().isVisible();
     }
 
     private void switchToKeyboardView() {
